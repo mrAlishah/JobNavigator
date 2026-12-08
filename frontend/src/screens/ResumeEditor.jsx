@@ -20,6 +20,7 @@ import {
 import ResumeName from './ResumeName'
 import { dataWithSavedSide, effectiveImageSide, templateFor } from '../templateAliases'
 import { Band, Button, Check, ChoiceCard, ChoiceModal, ChoiceRow, CopyGlyph, FooterRow, Heading, HeaderRow, Helper, IconButton, Input, Label, Menu, MenuHead, MenuItem, ModalPanel, Mono, NavLink, Pill, Rule, ScoreRing, Spinner, Surface, Textarea, ToolbarTrigger } from '../ui'
+import TailorNotes from './TailorNotes'
 
 // contiguous prefix/suffix word diff → { before, removed, added, after }
 function wordDiff(a = '', b = '') {
@@ -167,10 +168,10 @@ export default function ResumeEditor() {
     return () => clearInterval(iv)
   }, [pushToast, navigate])
 
-  const runTailor = useCallback(async ({ baseId, jobId, jobDescription, company }) => {
+  const runTailor = useCallback(async ({ baseId, jobId, jobDescription, company, notes }) => {
     setTailorOpen(false)
     try {
-      const { data: started } = await api.post('/resumes/tailor', { base_resume_id: baseId, job_id: jobId || undefined, job_description: jobDescription || undefined })
+      const { data: started } = await api.post('/resumes/tailor', { base_resume_id: baseId, job_id: jobId || undefined, job_description: jobDescription || undefined, notes: notes?.trim() || undefined })
       track('tailor_started', { from: jobId ? 'job' : 'pasted' })
       // the run_id lets the watcher read the run's real status
       pendingRef.current.push({ scope: `${baseId}:${jobId || 'freeform'}`, runId: started?.run_id || null, jobId: jobId || null, company: company || null, since: Date.now() })
@@ -183,7 +184,7 @@ export default function ResumeEditor() {
 
   // Re-tailor keeps this copy's job but swaps what it's built from: either re-run
   // the tailoring LLM against another base, or take a plain copy for fresh tracer links.
-  const runRetailor = useCallback(async ({ mode, baseId }) => {
+  const runRetailor = useCallback(async ({ mode, baseId, notes }) => {
     setTailorOpen(false)
     const company = jobData?.company || 'this job'
     try {
@@ -191,7 +192,7 @@ export default function ResumeEditor() {
         const { data } = await api.post('/resumes/copy', { base_resume_id: baseId, job_id: doc.job_id })
         pushToast({ kind: 'success', msg: `Copy created for ${company}.`, action: 'Open ↗', onAction: () => navigate(`/resumes/${data.id}`) })
       } else {
-        const { data: started } = await api.post('/resumes/tailor', { base_resume_id: baseId, job_id: doc.job_id })
+        const { data: started } = await api.post('/resumes/tailor', { base_resume_id: baseId, job_id: doc.job_id, notes: notes?.trim() || undefined })
         track('tailor_started', { from: 'job' })
         pendingRef.current.push({ scope: `${baseId}:${doc.job_id}`, runId: started?.run_id || null, jobId: doc.job_id, company, since: Date.now() })
         pushToast({ kind: 'progress', msg: `Tailoring for ${company}… runs in the background.` })
@@ -389,7 +390,8 @@ export default function ResumeEditor() {
     try {
       const { data: copy } = await api.post('/resumes', {
         name: `${doc.name} (copy)`, is_base: true,
-        template: doc.template, page_format: doc.page_format, json_data: data,
+        template: doc.template, page_format: doc.page_format,
+        json_data: { ...data, _tailor_notes: undefined },   // notes belong to one job's tailor run
       })
       pushToast({ kind: 'success', msg: `“${copy.name}” created.`, action: 'Open ↗', onAction: () => navigate(`/resumes/${copy.id}`) })
     } catch (e) { pushToast({ kind: 'error', msg: e.response?.data?.detail || 'Duplicate failed.' }) }
@@ -828,6 +830,8 @@ function RetailorModal({ doc, job, chain, onClose, onRun, pushToast }) {
   const [bases, setBases] = useState([])
   const [persona, setPersona] = useState(false)
   const [baseId, setBaseId] = useState(doc.parent_id || 'persona')
+  // the notes this copy was tailored with, so a re-tailor starts from them
+  const [notes, setNotes] = useState(doc.json_data?._tailor_notes || '')
 
   useEffect(() => {
     // an empty list with a disabled button says nothing about why, so surface load failures via toast
@@ -858,7 +862,7 @@ function RetailorModal({ doc, job, chain, onClose, onRun, pushToast }) {
         {mode === 'tailor' && <Helper size="xs" style={{ textWrap: 'pretty' }}>{chainNote(chain)}</Helper>}
       </>}
       action={mode === 'tailor' ? '✦ Re-tailor' : 'Make copy'} actionVariant={mode === 'tailor' ? 'ai' : 'primary'} actionDisabled={!canRun}
-      onAction={() => onRun({ mode, baseId })}>
+      onAction={() => onRun({ mode, baseId, notes })}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <Label>How</Label>
         <div style={{ display: 'flex', gap: 7 }}>
@@ -879,6 +883,7 @@ function RetailorModal({ doc, job, chain, onClose, onRun, pushToast }) {
         ))}
         {options.length === 0 && <Band interactive={false} style={{ padding: 12 }}><Helper>No base résumés yet.</Helper></Band>}
       </div>
+      {mode === 'tailor' && <TailorNotes value={notes} onChange={setNotes} />}
     </ChoiceModal>
   )
 }
@@ -898,6 +903,7 @@ function TailorModal({ doc, chain, onClose, onRun, pushToast }) {
   const [q, setQ] = useState('')
   const [pick, setPick] = useState(null)
   const [jd, setJd] = useState('')
+  const [notes, setNotes] = useState('')
   // baseId is always the base's own id, never 'persona', so this box simply starts unticked.
   const [personaBase, setPersonaBase] = useState(false)
 
@@ -922,7 +928,7 @@ function TailorModal({ doc, chain, onClose, onRun, pushToast }) {
 
   const canRun = !!(pick || jd.trim())
   const chosen = jobs.find((j) => String(j.id) === String(pick))
-  const run = () => onRun({ baseId: personaBase ? 'persona' : baseId, jobId: pick, jobDescription: pick ? '' : jd.trim(), company: chosen?.company })
+  const run = () => onRun({ baseId: personaBase ? 'persona' : baseId, jobId: pick, jobDescription: pick ? '' : jd.trim(), company: chosen?.company, notes })
 
   return (
     // bodyGap 12 (not the shell's default 13) is this modal's own spacing.
@@ -961,6 +967,7 @@ function TailorModal({ doc, chain, onClose, onRun, pushToast }) {
           placeholder="Paste a job description. The copy will not be linked to a job in the Feed." ariaLabel="Freeform job description"
           style={{ borderStyle: 'dashed' }} />
       </div>
+      <TailorNotes value={notes} onChange={setNotes} />
     </ChoiceModal>
   )
 }

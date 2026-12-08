@@ -7,6 +7,7 @@ import { useEscape, useSettled, useSingleOpen, useWarm, NBSP, DASH } from '../ho
 import { LINK_KINDS, closedTag, linkKindParam, linkTag, openLink } from '../linkKinds'
 import { isShortcut, track } from '../telemetry'
 import { Button, Card, Check as UICheck, CheckGlyph, CopyGlyph, CrossGlyph, Dot, FooterRow, GlyphBadge, HeaderRow, Heading, Helper, IconButton, Input, kb, Label, Link, Menu, MenuItem, Meter, ModalPanel, NavLink, PageTitle, Pill, Row, Rule, ScoreRing, SearchInput, SectionHead, Segmented, Spinner, TableHead, TableRow, Tag, ZOOM_MAX, ZOOM_MIN, ZoomFloater } from '../ui'
+import TailorNotes from './TailorNotes'
 import { ANALYZE, NO_BASES_HINT, SCORE_RESUME, TAILOR, activityText, noScoreSource,feedActivity, flightDetail, flightTypes, ghostTabs, tabBusy, tabBusyHint, tailorMarkTitle } from './feedActivity'
 import { PICK_KEY, clickMods, clickSelection } from './rowSelect'
 import { companyGroups, searchLabel, searchOptions, withSearchParam } from './feedScopes'
@@ -96,7 +97,7 @@ const RAIL_BTN = {
 const SOURCE_LABELS = {
   direct: 'Direct', extension: 'Extension', jobspy_linkedin: 'LinkedIn', jobspy_indeed: 'Indeed',
   jobspy_zip_recruiter: 'ZipRecruiter', jobspy_google: 'Google', levels_fyi: 'Levels', linkedin_personal: 'LinkedIn Personal',
-  linkedin_extension: 'LinkedIn Extension', jobright: 'Jobright', freehire: 'FreeHire', caribbeanjobs: 'CaribbeanJobs', trulyremote: 'TrulyRemoteWork', behance: 'Behance', hollylist: 'Hollylist', wanacreate: 'Wana Create', himalayas: 'Himalayas', eluta: 'Eluta', dribbble: 'Dribbble', artstation: 'ArtStation', workwithindies: 'Work With Indies', playwright_url: 'Company careers', playwright_direct: 'Career page',
+  linkedin_extension: 'LinkedIn Extension', jobright: 'Jobright', freehire: 'FreeHire', caribbeanjobs: 'CaribbeanJobs', trulyremote: 'TrulyRemoteWork', behance: 'Behance', hollylist: 'Hollylist', wanacreate: 'Wana Create', himalayas: 'Himalayas', eluta: 'Eluta', hiring_cafe: 'hiring.cafe', remote_rocketship: 'Remote Rocketship', dribbble: 'Dribbble', artstation: 'ArtStation', workwithindies: 'Work With Indies', playwright_url: 'Company careers', playwright_direct: 'Career page',
 }
 // `boards` (useApifyBoards) names the `apify_<board>` sources.
 const srcLabel = (s, boards = []) => SOURCE_LABELS[s] || apifySourceLabel(boards, s) || s || ''
@@ -268,6 +269,7 @@ export default function V2JobFeed() {
   const [picker, setPicker] = useState(null)      // {mode, jobs:[...]} — opens the Create-copy modal
   const [cvMode, setCvMode] = useState('tailor')  // 'tailor' | 'copy' method toggle
   const [cvBase, setCvBase] = useState(null)      // selected base résumé id (or 'persona')
+  const [cvNotes, setCvNotes] = useState('')      // notes for this tailor (facts and emphasis)
   const [rowMenu, setRowMenu] = useState(null)
   const [headMenu, setHeadMenu] = useState(false)
   const [checked, setChecked] = useState(() => new Set())
@@ -282,7 +284,6 @@ export default function V2JobFeed() {
   // Light until Settings says otherwise.
   const [defaultDepth, setDefaultDepth] = useState('light')
   const [watchExtra, setWatchExtra] = useState([])   // ids of jobs pruned from view but still processing
-  const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
@@ -416,23 +417,33 @@ export default function V2JobFeed() {
   // cannot be appended under the new filter (R5: company filter + scroll showed other companies).
   const loadGenRef = useRef(0)
   const loadingMoreRef = useRef(false)
+  const firstPageRef = useRef(false)   // a first page is in flight: the held rows belong to the old filter
+  // Rows taken off the list because they left the view (skipped, applied, ignored, a hidden
+  // company). A page asked for before their PATCH lands still holds them, so the next pages
+  // never put them back; a fresh first page (filter change, undo, reload) starts it over.
+  const goneRef = useRef(new Set())
   const fetchJobs = useCallback(async () => {
     const gen = ++loadGenRef.current
     loadingMoreRef.current = false   // an older page load no longer owns the list
+    firstPageRef.current = true
     setLoading(true)
     try {
       const { data } = await api.get('/jobs', { params: buildParams(0) })
       if (gen !== loadGenRef.current) return
-      const n = (data.jobs || []).length
-      setJobs(data.jobs || [])
+      const rows = data.jobs || []
+      goneRef.current = new Set()
+      jobsRef.current = rows   // loadMore reads the held rows before the next render
+      setJobs(rows)
       setTotal(data.total || 0)
-      setOffset(n)
-      setHasMore(n < (data.total || 0))
+      setHasMore(rows.length < (data.total || 0))
       setLoadError(false)
     } catch (e) {
+      if (gen !== loadGenRef.current) return
       console.error('v2 feed load failed', e)
       setLoadError(true)
       if (e?.response?.status !== 401) pushToast({ kind: 'error', msg: "Couldn't load jobs" })   // a 401 opens the shell's login modal instead
+    } finally {
+      if (gen === loadGenRef.current) firstPageRef.current = false
     }
     setLoading(false)
     setFirstLoaded(true)   // the header's `total` is real from here on
@@ -440,22 +451,20 @@ export default function V2JobFeed() {
   useEffect(() => { fetchJobs() }, [fetchJobs])
 
   // append next page (infinite scroll + refill after triage drains the list)
-  const offsetRef = useRef(offset); useEffect(() => { offsetRef.current = offset }, [offset])
   const hasMoreRef = useRef(hasMore); useEffect(() => { hasMoreRef.current = hasMore }, [hasMore])
   const loadMore = useCallback(async () => {
-    if (loadingMoreRef.current || !hasMoreRef.current) return
+    if (loadingMoreRef.current || !hasMoreRef.current || firstPageRef.current) return
     const gen = loadGenRef.current
     loadingMoreRef.current = true; setLoadingMore(true)
     try {
-      // The backend orders by ONE column with no tiebreaker (routes_jobs.py:122-129),
-      // so LIMIT/OFFSET over a tie-heavy sort is not stable in Postgres: a page can
-      // hand back rows we already hold, and every duplicate means a row that was
-      // never returned and could not be reached by scrolling (R4-T2A-11). Adding
-      // `Job.id` as a final ORDER BY would fix it at the source and is the right
-      // repair; from the client the fix is to keep asking for the next page until
-      // one actually lands new rows, so a scroll never stalls on a page of dupes.
-      let off = offsetRef.current
-      const seen = new Set(jobsRef.current.map((j) => j.id))
+      // The next page starts after the rows we hold. Every held row still matches the
+      // filter on the server, and rows that left the view (skip, apply, ...) are no longer
+      // held, so the server's list has shrunk by exactly those: counting the rows we
+      // fetched instead skipped one job per triaged row, and ended the list early.
+      // A page can still overlap what we hold (a PATCH not landed yet, jobs scraped in
+      // above): those rows are dropped and the next page is asked for, up to six pages.
+      let off = jobsRef.current.length
+      const seen = new Set([...jobsRef.current.map((j) => j.id), ...goneRef.current])
       let added = 0
       let more = true
       for (let page = 0; page < 6 && added === 0 && more; page += 1) {
@@ -468,18 +477,28 @@ export default function V2JobFeed() {
         off += fetched.length
         const fresh = fetched.filter((j) => !seen.has(j.id))
         fresh.forEach((j) => seen.add(j.id))
-        if (fresh.length) { added += fresh.length; setJobs((prev) => [...prev, ...fresh]) }
+        if (fresh.length) {
+          added += fresh.length
+          jobsRef.current = [...jobsRef.current, ...fresh]
+          setJobs((prev) => [...prev, ...fresh])
+        }
         more = fetched.length > 0 && off < grand
       }
-      setOffset(off)
+      hasMoreRef.current = more
       setHasMore(more)
     } catch (e) { console.error('load more failed', e) }
     finally { if (gen === loadGenRef.current) { loadingMoreRef.current = false }; setLoadingMore(false) }
   }, [buildParams])
-  const onListScroll = useCallback((e) => {
-    const el = e.currentTarget
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 320) loadMore()
-  }, [loadMore])
+  const nearEnd = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 320
+  const onListScroll = useCallback((e) => { if (nearEnd(e.currentTarget)) loadMore() }, [loadMore])
+  // A scroll event only fires when the list can scroll: after triage empties the pane, or a
+  // page whose rows were all known already, a list that ends inside the pane would wait for
+  // a scroll that cannot happen. Ask for the next page whenever the end is in view. Keyed on
+  // the row count, so a load that added nothing does not ask again in a loop.
+  useEffect(() => {
+    const el = listRef.current
+    if (!loading && hasMore && el && nearEnd(el)) loadMore()
+  }, [jobs.length, hasMore, loading, loadMore])
 
   // open one job in the detail panel. `idx` is its row index in the list that is
   // (or is about to be) on screen — the advance after a triage action passes the
@@ -529,6 +548,8 @@ export default function V2JobFeed() {
       const list = jobsRef.current
       const gone = list.filter((j) => idSet.has(j.id)).length
       const remaining = list.filter((j) => !idSet.has(j.id))
+      ids.forEach((id) => goneRef.current.add(id))
+      jobsRef.current = remaining   // the loadMore below pages from what is left
       setJobs((prev) => prev.filter((j) => !idSet.has(j.id)))
       setTotal((t) => Math.max(0, t - gone))
       if (remaining.length < 12) loadMore()
@@ -602,6 +623,9 @@ export default function V2JobFeed() {
     })
   }, [])
   const doIgnoreCompany = useCallback(async (name, n) => {
+    const hidden = jobsRef.current.filter((x) => (x.company || '').toLowerCase() === name.toLowerCase())
+    hidden.forEach((x) => goneRef.current.add(x.id))
+    jobsRef.current = jobsRef.current.filter((x) => !hidden.includes(x))
     setJobs((prev) => prev.filter((x) => (x.company || '').toLowerCase() !== name.toLowerCase()))
     setDetail((dd) => (dd && (dd.company || '').toLowerCase() === name.toLowerCase() ? null : dd))
     try {
@@ -696,7 +720,7 @@ export default function V2JobFeed() {
     }
   }, [rescoreJob, rescoreSel, rescoreOpts, rescoreDepth, pushToast, markFlight])
 
-  const runResume = useCallback(async (mode, list, baseId) => {
+  const runResume = useCallback(async (mode, list, baseId, notes) => {
     setPicker(null)
     // the picker's own base list, read off `resumes` (cvBases is the same list
     // plus the Persona entry, and is declared below this callback)
@@ -707,7 +731,7 @@ export default function V2JobFeed() {
         else {
           pendingRef.current[job.id] = { title: job.title, company: job.company, op: 'tailor' }
           pushToast({ kind: 'progress', msg: `Tailoring for "${job.title}"…` })
-          await api.post('/resumes/tailor', { base_resume_id: baseId, job_id: job.id })
+          await api.post('/resumes/tailor', { base_resume_id: baseId, job_id: job.id, notes: notes?.trim() || undefined })
           markFlight(job.id, TAILOR, { base_name: baseName, replaces: !!job.tailored_resume_id })
         }
       } catch (e) { delete pendingRef.current[job.id]; pushToast({ kind: 'error', msg: `${mode === 'copy' ? 'Copy' : 'Tailor'} failed for "${job.title}"${detailSuffix(e)}` }); console.error(`${mode} failed`, e.response?.data?.detail || e.message) }
@@ -725,6 +749,7 @@ export default function V2JobFeed() {
     if (!picker) return
     setCvMode(picker.mode || 'tailor')
     setCvBase(resumes[0]?.id ?? null)
+    setCvNotes('')
   }, [picker, resumes])
   // 'Copy with tracers' can't use the Persona base — fall back to a real base
   const pickMethod = useCallback((m) => {
@@ -1923,12 +1948,13 @@ export default function V2JobFeed() {
                       )
                     })}
                 </div>
+                {cvMode === 'tailor' && <TailorNotes value={cvNotes} onChange={setCvNotes} />}
               </div>
               {/* footer */}
               <FooterRow variant="wide">
                 <Helper>{cvMode === 'tailor' ? 'Runs the LLM on the résumé' : 'Instant · no LLM cost'}</Helper>
                 <Button variant="secondary" size="sm" onClick={() => setPicker(null)} style={{ marginLeft: 'auto' }}>Cancel</Button>
-                <Button variant={cvMode === 'tailor' ? 'ai' : 'primary'} size="sm" onClick={() => runResume(cvMode, picker.jobs, cvBase)} disabled={cvBase == null}>{cvMode === 'tailor' ? 'Tailor résumé' : 'Create copy'}</Button>
+                <Button variant={cvMode === 'tailor' ? 'ai' : 'primary'} size="sm" onClick={() => runResume(cvMode, picker.jobs, cvBase, cvMode === 'tailor' ? cvNotes : '')} disabled={cvBase == null}>{cvMode === 'tailor' ? 'Tailor résumé' : 'Create copy'}</Button>
               </FooterRow>
           </ModalPanel>
         )

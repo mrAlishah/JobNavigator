@@ -223,7 +223,7 @@ DEFAULT_SETTINGS = {
     "cv_tailor_llm_provider": ("", "LLM provider for resume tailoring (empty = use primary llm_provider)"),
     "cv_tailor_llm_model": ("", "LLM model for resume tailoring (empty = use primary llm_model)"),
     "cv_tailor_llm_effort": ("", "Reasoning effort for resume tailoring (empty = the Primary's on the same provider, else the model's default)"),
-    "cv_tailor_prompt": ("Tailor this resume for the job description below.\n\nRules for MAIN bullets[]:\n- Rewrite the summary to target this specific role\n- For each experience bullet: if it benefits from JD keyword alignment, reformulate it. If it's already well-suited, leave it UNCHANGED\n- Keep the same number of bullets per experience entry - do not add or remove\n- Reorder skills to prioritize JD-relevant ones first\n- Do NOT invent new experience, skills, or facts in the main bullets. If something is missing, map to the closest truthful concept\n- NEVER add skills the candidate does not have\n- Preserve all company names, titles, dates, locations, education exactly\n- Do NOT use em-dashes or unicode special characters. Use regular hyphens (-) and ASCII only\n- Preserve **bold** formatting (double asterisks) from the original bullets. For reformulated bullets, wrap the strongest metric or achievement in **bold** (e.g. **40,000+ new clients**, **reduced error rates by 30%**). Each bullet should have at most one bold highlight\n- VERIFICATION: every reformulated bullet must trace to the original resume. If you cannot trace it, leave the original unchanged.\n\nRules for suggested_bullets[] (gap-fillers - DIFFERENT from main bullets):\n- For each experience entry, generate 1-2 PLAUSIBLE STAR-format bullets that cover JD keywords/skills no existing bullet in this role covers\n- These MAY invent realistic, believable facts/metrics that someone in this role/title at this company at this seniority would credibly have done\n- Specifically target keywords from the JD that no existing bullet mentions\n- Use STAR format: strong action verb, context, concrete (possibly invented) metric or outcome\n- The user reviews these in a diff modal and accepts/rejects each - they know suggestions are speculative gap-fillers\n- Wrap the strongest metric in **bold** (one per bullet)\n- Skip a role entirely if no JD keyword gap exists for it\n\nResume:\n{resume_json}\n\nJob Description:\n{job_description}\n\nReturn ONLY this JSON:\n{\"summary\": \"rewritten summary\", \"experience\": [{\"company\": \"unchanged\", \"title\": \"unchanged\", \"location\": \"unchanged\", \"date\": \"unchanged\", \"description\": \"unchanged or null\", \"bullets\": [\"reformulated or unchanged bullet from existing content\"], \"suggested_bullets\": [\"plausible gap-filler covering missing JD keyword\"]}], \"skills\": {\"reordered label\": \"reordered value\"}}", "Editable resume tailoring LLM prompt template"),
+    "cv_tailor_prompt": ("Tailor this resume for the job description below. Aim for a resume a recruiter reading this job description sees as written for it: use the job's own words for what the candidate has done, and lead with what this job cares about most.\n\nRules for summary:\n- Rewrite it for this role: open with the job's role title (or the closest true equivalent) and the candidate's years and domain, then name the 3-5 job requirements the resume best supports, in the job's own terms\n- Keep it to 2-4 sentences\n\nRules for MAIN bullets[]:\n- Rewrite every bullet that relates to any requirement, responsibility or theme of the job. Leave a bullet unchanged only when nothing in the job relates to it\n- Use the job's exact terms wherever the candidate's work is an instance of them (e.g. \"identity checks\" becomes \"ID&V\" when the job says ID&V; \"customer setup\" becomes \"client onboarding\" when the job says client onboarding)\n- Reframe each rewritten bullet from the job's angle: put the part this job cares about first, and the rest after\n- Keep the same number of bullets per experience entry, in the same order - do not add, remove or reorder\n- Keep every fact: no new employers, products, tools, scopes, outcomes or numbers. Every number stays exactly as the resume gives it\n- VERIFICATION: every bullet must rest on a fact the resume states. Wording, angle, emphasis and terminology may change freely; facts may not\n- Preserve all company names, titles, dates, locations, education exactly\n- Do NOT use em-dashes or unicode special characters. Use regular hyphens (-) and ASCII only\n- Preserve **bold** formatting (double asterisks) from the original bullets. For reformulated bullets, wrap the strongest metric or achievement in **bold** (e.g. **reduced error rates by 30%**). Each bullet should have at most one bold highlight\n\nRules for skills:\n- Keep every row label as it is. Within each row and across rows, put the job-relevant items first\n- You may add a job term to a row when the resume's experience clearly shows it (a bullet about building KYC flows supports \"KYC\"). NEVER add a skill nothing in the resume shows\n\nRules for suggested_bullets[] (gap-fillers - DIFFERENT from main bullets):\n- For each experience entry, generate 1-2 PLAUSIBLE STAR-format bullets that cover job keywords/skills no existing bullet in this role covers\n- These MAY invent realistic, believable facts/metrics that someone in this role/title at this company at this seniority would credibly have done\n- Specifically target keywords from the job that no existing bullet mentions\n- Use STAR format: strong action verb, context, concrete (possibly invented) metric or outcome\n- The user reviews these in a diff modal and accepts/rejects each - they know suggestions are speculative gap-fillers\n- Wrap the strongest metric in **bold** (one per bullet)\n- Skip a role entirely if no keyword gap exists for it\n\nResume:\n{resume_json}\n\nJob Description:\n{job_description}\n\nReturn ONLY this JSON:\n{\"summary\": \"rewritten summary\", \"experience\": [{\"company\": \"unchanged\", \"title\": \"unchanged\", \"location\": \"unchanged\", \"date\": \"unchanged\", \"description\": \"unchanged or null\", \"bullets\": [\"rewritten or unchanged bullet from existing content\"], \"suggested_bullets\": [\"plausible gap-filler covering missing job keyword\"]}], \"skills\": {\"unchanged label\": \"reordered value, job terms the resume shows added\"}}", "Editable resume tailoring LLM prompt template"),
     "persona_tailor_prompt": ("Tailor a FOCUSED resume from this rich candidate profile, targeted at the job description below.\n\nThe candidate profile is a deep pool - most roles have many bullets. SELECT only the strongest aligned with the JD; drop the rest.\n\nRules for MAIN bullets[]:\n- Rewrite the summary to target this specific role (2-4 sentences, lead with the most relevant strength)\n- For each experience entry: SELECT only 3-5 bullets (max 6 for the most senior/recent role) that best match JD keywords and required skills\n- Reformulate each selected bullet to use the JD's exact vocabulary where possible\n- Reorder skills to prioritize JD-relevant ones first; cap at 6 categories\n- Do NOT invent new experience, skills, or facts in the main bullets. Only reframe existing content from the candidate profile\n- NEVER add skills the candidate does not have\n- Preserve all company names, titles, dates, locations, education exactly\n- Do NOT use em-dashes or unicode special characters. Use regular hyphens (-) and ASCII only\n- Preserve **bold** formatting. For reformulated bullets, wrap the strongest metric in **bold** (one per bullet)\n- VERIFICATION: every selected/reformulated bullet must be traceable to the candidate profile\n\nRules for suggested_bullets[] (gap-fillers - DIFFERENT from main bullets):\n- For each experience entry, generate 1-2 PLAUSIBLE STAR-format bullets that cover JD keywords/skills no main bullet (selected from the pool) covers\n- These MAY invent realistic, believable facts/metrics that someone in this role at this company at this seniority would credibly have done\n- Specifically target JD keywords that no main bullet mentions\n- STAR format: strong action verb, context, concrete (possibly invented) metric or outcome\n- The user reviews these in a diff modal and accepts/rejects each\n- Wrap the strongest metric in **bold** (one per bullet)\n- Skip a role if no JD keyword gap exists\n\nCandidate Profile:\n{resume_json}\n\nJob Description:\n{job_description}\n\nReturn ONLY this JSON:\n{\"summary\": \"rewritten summary\", \"experience\": [{\"company\": \"unchanged\", \"title\": \"unchanged\", \"location\": \"unchanged\", \"date\": \"unchanged\", \"description\": \"unchanged or null\", \"bullets\": [\"selected + reformulated bullet from candidate profile\"], \"suggested_bullets\": [\"plausible gap-filler covering missing JD keyword\"]}], \"skills\": {\"reordered label\": \"reordered value\"}}", "Editable Persona tailoring LLM prompt template - used when base_resume_id='persona' to constrain bullet selection from the rich pool"),
     "cover_letter_llm_provider": ("", "LLM provider for cover-letter generation (empty = use primary llm_provider)"),
     "cover_letter_llm_model": ("", "LLM model for cover-letter generation (empty = use primary llm_model)"),
@@ -690,6 +690,9 @@ def run_migrations(db):
         # 3.2: whether the job's link reaches the employer's site (link_kinds.py)
         "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS link_kind VARCHAR(12)",
         "CREATE INDEX IF NOT EXISTS ix_jobs_acct_link_kind ON jobs (account_id, link_kind)",
+        # where the application goes (link_kinds.apply_target), filled by migrate_apply_targets
+        "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS apply_ats VARCHAR(32)",
+        "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS needs_account BOOLEAN",
         # 3.2: a role skipped in one place, shown again in another
         "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS same_role_as UUID REFERENCES jobs(id) ON DELETE SET NULL",
         "CREATE INDEX IF NOT EXISTS ix_jobs_acct_content_hash ON jobs (account_id, content_hash)",
@@ -1518,6 +1521,34 @@ def migrate_posting_keys(db, batch: int = 1000) -> dict:
     return {"rekeyed": rekeyed, "unlinked": unlinked, "linked": linked}
 
 
+# Marker of the backfill below: the link_kinds.APPLY_TARGETS_VERSION stored jobs were read with
+# (install row, never served, not writable).
+APPLY_TARGETS_MIGRATED_KEY = "apply_targets_migrated"
+
+
+def migrate_apply_targets(db, batch: int = 1000) -> int:
+    """On start, when stored jobs were read by an older link_kinds.APPLY_TARGETS_VERSION (or never):
+    store `apply_ats` and `needs_account` of every job from its links. No request is made.
+    Returns the jobs read."""
+    from backend.models.db import Job
+    from backend.scraper._shared.link_kinds import APPLY_TARGETS_VERSION, store_apply_target
+    row = install_row(db, APPLY_TARGETS_MIGRATED_KEY)
+    if row is not None and str(row.value) == str(APPLY_TARGETS_VERSION):
+        return 0
+    ids = [jid for (jid,) in db.query(Job.id).all()]
+    for i in range(0, len(ids), batch):
+        for job in _chunk_then_commit(db, Job, ids[i:i + batch]):
+            store_apply_target(job)
+    if row is None:
+        db.add(Setting(key=APPLY_TARGETS_MIGRATED_KEY, value=str(APPLY_TARGETS_VERSION),
+                       description="Internal: the apply-target version stored jobs were read with"))
+    else:
+        row.value = str(APPLY_TARGETS_VERSION)
+    db.commit()
+    logger.info(f"Apply targets (v{APPLY_TARGETS_VERSION}) stored for {len(ids)} jobs")
+    return len(ids)
+
+
 SEED_SEARCHES = [
     {
         "name": "Extension LI",
@@ -1563,7 +1594,7 @@ SEED_SEARCHES = [
         "name": "LinkedIn Personal",
         "active": False,
         "search_mode": "linkedin_personal",
-        "sources": ["recommended", "top_applicant"],
+        "sources": ["recommended", "top-applicant"],
         "title_include_keywords": [],
         "title_exclude_keywords": [],
         "company_exclude": [],
@@ -1689,6 +1720,21 @@ def seed_searches(db):
     db.commit()
 
 
+def migrate_search_sources(db):
+    """Rewrite board ids an older seed stored under an old spelling (LinkedIn Personal's
+    `top_applicant`), so an existing install can save and scrape the search."""
+    from backend.scraper.search_modes import normalize_sources
+    changed = False
+    for search in db.query(Search).all():
+        current = search.sources or []
+        fixed = normalize_sources(search.search_mode, current)
+        if fixed != current:
+            search.sources = fixed
+            changed = True
+    if changed:
+        db.commit()
+
+
 def seed_mock_resume(db):
     """Seed a mock base Resume for demonstration and set it as default for all companies; bails if any base Resume already exists."""
     if db.query(Resume).filter(Resume.is_base == True).count() > 0:
@@ -1717,6 +1763,79 @@ def seed_mock_resume(db):
     db.commit()
 
     logger.info("Seeded mock resume 'Sample PM'")
+
+
+SAMPLE_RESUME_NAME = "Sample PM"
+SAMPLE_REPOINTED_KEY = "sample_resume_repointed"
+
+
+def is_sample_resume(resume) -> bool:
+    """The seeded demo résumé, still as seeded: its name and the demo person in its header (a
+    renamed copy, or one the user made their own, is theirs)."""
+    header = (resume.json_data or {}).get("header") if isinstance(resume.json_data, dict) else None
+    return (bool(resume.is_base) and resume.name == SAMPLE_RESUME_NAME
+            and isinstance(header, dict) and header.get("name") == MOCK_RESUME_JSON["header"]["name"])
+
+
+def _move_off_sample(db, sample, target) -> None:
+    """Point the default résumé and the companies' résumé picks at `target` wherever they hold
+    the sample. A row holding the sample's id belongs to the sample's account. No commit."""
+    sid, tid = str(sample.id), str(target.id)
+    for row in _all_rows(db, "default_resume_id"):
+        if (row.value or "").strip() == sid:
+            row.value = tid
+    for company in db.query(Company).filter(Company.account_id == sample.account_id).all():
+        picks = company.selected_resume_ids or []
+        if sid in picks:
+            moved = []
+            for pick in picks:
+                pick = tid if pick == sid else pick
+                if pick not in moved:
+                    moved.append(pick)
+            company.selected_resume_ids = moved
+
+
+def adopt_first_own_resume(db, resume) -> bool:
+    """#63: the first base résumé an account adds takes the seeded sample's place as the
+    default and in every company that scores with it, so scoring stops using the demo
+    résumé. Only while the sample is the account's only other base résumé. Commits."""
+    if not resume.is_base or is_sample_resume(resume):
+        return False
+    others = db.query(Resume).filter(Resume.is_base == True, Resume.id != resume.id).all()  # noqa: E712 (scoped)
+    samples = [r for r in others if is_sample_resume(r)]
+    if not samples or len(samples) != len(others):
+        return False
+    for sample in samples:
+        _move_off_sample(db, sample, resume)
+    db.commit()
+    logger.info(f"Résumé '{resume.name}' replaces the sample as the scoring default")
+    return True
+
+
+def migrate_sample_resume_pins(db) -> int:
+    """Once per install (#63): an account that added its own base résumé while the seeded
+    sample stayed its default (or a company's pick) scores with its oldest own base résumé
+    instead. Returns the samples moved off."""
+    if install_row(db, SAMPLE_REPOINTED_KEY) is not None:
+        return 0
+    moved = 0
+    for sample in db.query(Resume).filter(Resume.is_base == True, Resume.name == SAMPLE_RESUME_NAME).all():  # noqa: E712
+        if not is_sample_resume(sample):
+            continue
+        own = [r for r in (db.query(Resume)
+                           .filter(Resume.is_base == True, Resume.account_id == sample.account_id,  # noqa: E712
+                                   Resume.id != sample.id, Resume.active.is_not(False))
+                           .order_by(Resume.created_at, Resume.id).all())
+               if not is_sample_resume(r)]
+        if own:
+            _move_off_sample(db, sample, own[0])
+            moved += 1
+    db.add(Setting(key=SAMPLE_REPOINTED_KEY, value="1",
+                   description="Internal: the sample résumé's picks were moved to the user's own résumé once"))
+    db.commit()
+    if moved:
+        logger.info(f"Sample résumé: scoring moved to the user's own résumé in {moved} account(s)")
+    return moved
 
 
 def seed_persona(db):
@@ -1882,7 +2001,9 @@ def run_seeds():
             seed_companies(db)
             seed_h1b_slugs(db)
             seed_searches(db)
+            migrate_search_sources(db)
             seed_mock_resume(db)
+            migrate_sample_resume_pins(db)
             seed_persona(db)
             cleanup_removed_settings(db)
             migrate_llm_settings(db)
@@ -1890,6 +2011,7 @@ def run_seeds():
             migrate_llm_provider_keys(db)
             migrate_cv_score_keys(db)
             migrate_posting_keys(db)
+            migrate_apply_targets(db)
             migrate_cv_terminology(db)
             migrate_h1b_to_visa_cache(db)
     finally:

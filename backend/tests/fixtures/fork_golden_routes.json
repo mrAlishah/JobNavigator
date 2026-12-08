@@ -1,5 +1,5 @@
 {
- "openapi_sha256": "17f7cd95977ccacc947af47f7a48baa527cfd3cb979154f5e48dbbce3e3ececd",
+ "openapi_sha256": "86c859a9125a3f76027689aa26f96b56d3d6a1b430607f885c50814404f68198",
  "routes": [
   {
    "deps": [],
@@ -206,6 +206,14 @@
    "methods": [
     "POST"
    ],
+   "name": "auth_download_link",
+   "path": "/api/auth/download-link"
+  },
+  {
+   "deps": [],
+   "methods": [
+    "POST"
+   ],
    "name": "logout",
    "path": "/api/auth/logout"
   },
@@ -240,6 +248,14 @@
    ],
    "name": "auth_switch",
    "path": "/api/auth/switch"
+  },
+  {
+   "deps": [],
+   "methods": [
+    "POST"
+   ],
+   "name": "auth_upload_link",
+   "path": "/api/auth/upload-link"
   },
   {
    "deps": [],
@@ -536,6 +552,36 @@
     "get_db"
    ],
    "methods": [
+    "POST"
+   ],
+   "name": "start_batch",
+   "path": "/api/generate-batches"
+  },
+  {
+   "deps": [
+    "get_db"
+   ],
+   "methods": [
+    "GET"
+   ],
+   "name": "get_batch",
+   "path": "/api/generate-batches/{batch_id}"
+  },
+  {
+   "deps": [
+    "get_db"
+   ],
+   "methods": [
+    "POST"
+   ],
+   "name": "stop_batch",
+   "path": "/api/generate-batches/{batch_id}/stop"
+  },
+  {
+   "deps": [
+    "get_db"
+   ],
+   "methods": [
     "GET"
    ],
    "name": "gmail_callback",
@@ -786,6 +832,16 @@
    "path": "/api/jobs/{job_id}/live-page"
   },
   {
+   "deps": [
+    "get_db"
+   ],
+   "methods": [
+    "POST"
+   ],
+   "name": "open_check",
+   "path": "/api/jobs/{job_id}/open-check"
+  },
+  {
    "deps": [],
    "methods": [
     "GET"
@@ -824,6 +880,22 @@
    ],
    "name": "list_models",
    "path": "/api/llm/models"
+  },
+  {
+   "deps": [],
+   "methods": [
+    "GET"
+   ],
+   "name": "runner_status",
+   "path": "/api/llm/runners"
+  },
+  {
+   "deps": [],
+   "methods": [
+    "POST"
+   ],
+   "name": "retry_runners",
+   "path": "/api/llm/runners/retry"
   },
   {
    "deps": [],
@@ -1370,6 +1442,34 @@
    ],
    "name": "telegram_member_webhook",
    "path": "/api/telegram/webhook/{bot_account_id}"
+  },
+  {
+   "deps": [
+    "get_db"
+   ],
+   "methods": [
+    "GET"
+   ],
+   "name": "telemetry_state",
+   "path": "/api/telemetry"
+  },
+  {
+   "deps": [],
+   "methods": [
+    "POST"
+   ],
+   "name": "browser_event",
+   "path": "/api/telemetry/event"
+  },
+  {
+   "deps": [
+    "get_db"
+   ],
+   "methods": [
+    "GET"
+   ],
+   "name": "update_check",
+   "path": "/api/updates"
   },
   {
    "deps": [],

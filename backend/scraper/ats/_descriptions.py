@@ -86,14 +86,15 @@ async def _fetch_job_description(url: str, job: dict = None) -> str | None:
     writes them onto it here, so no second request is made for them.
     """
     from backend.scraper._shared.url_safety import (
-        assert_public_http_url,
+        assert_public_http_url_async,
         safe_get,
         UnsafeURLError,
     )
 
     # SSRF gate — URLs end up here from scraped JD content and extension submits.
+    # Async wrapper: DNS must not block the event loop once per job.
     try:
-        assert_public_http_url(url)
+        await assert_public_http_url_async(url)
     except UnsafeURLError as e:
         logger.warning(f"Rejected unsafe JD URL {url!r}: {e}")
         return None
@@ -166,6 +167,12 @@ async def _fetch_description_ats(url: str, job: dict = None) -> str | None:
 
     parsed = urlparse(url)
 
+    # ── Google Careers job page: the posting is in its page data; the visible text opens with
+    # the search results list. None falls through to the generic page reader. ──
+    from backend.scraper.ats import google as google_ats
+    if google_ats.google_job_id(url):
+        return await google_ats.fetch_description(url)
+
     # ── Levels.fyi job page: the text is in its page data, the visible page is a cookie banner ──
     from backend.scraper._shared import levels_jobs
     if levels_jobs.is_levels_job(url):
@@ -209,8 +216,16 @@ async def _fetch_description_ats(url: str, job: dict = None) -> str | None:
                                 text = soup.get_text(separator="\n", strip=True)
                                 if text:
                                     parts.append(text)
-                        if parts:
-                            return "\n\n".join(parts)[:30_000]
+                        # The site's own fields (JPMorgan Chase: "Base Pay/Salary" = "New York,NY
+                        # $150,000.00-$285,000.00") sit outside the description, so the pay
+                        # was never read; they go after it as "<prompt>: <value>" lines.
+                        flex = [f"{f.get('Prompt').strip()}: {f.get('Value').strip()}"
+                                for f in (req.get("requisitionFlexFields") or [])
+                                if isinstance(f, dict) and isinstance(f.get("Prompt"), str) and f["Prompt"].strip()
+                                and isinstance(f.get("Value"), str) and f["Value"].strip()]
+                        if parts or flex:
+                            body = "\n\n".join(parts)[:30_000]
+                            return "\n\n".join(x for x in (body, "\n".join(flex)) if x)
         return None
 
     # ── Workday: myworkdayjobs.com/{site}/job/{slug}/{id} ──

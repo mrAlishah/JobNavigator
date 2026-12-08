@@ -204,9 +204,9 @@ _LOGIN_PASSWORD = 'input[autocomplete="current-password"]:visible'
 
 
 async def _fill_login_form(page, email: str, password: str, timeout: int = 30000):
-    """Fill the credentials on an open LinkedIn login page and submit them. `_login` passes a
-    short wait so a page redirecting to the feed doesn't stall; the manual session refresh keeps
-    the full wait for a slow login page."""
+    """Fill the credentials on an open LinkedIn login page and submit them. `_login` and a
+    refresh that reuses an existing session pass a short wait so a page redirecting to the
+    feed doesn't stall; a fresh sign-in keeps the full wait for a slow login page."""
     await page.locator(_LOGIN_EMAIL).first.fill(email, timeout=timeout)
     await asyncio.sleep(random.uniform(0.5, 1.0))
     pwd = page.locator(_LOGIN_PASSWORD).first
@@ -620,11 +620,22 @@ async def _scroll_job_list(page):
         logger.info(f"Scroll loaded {final_count - initial_count} cards ({initial_count} → {final_count})")
 
 
+async def _says_no_matching_jobs(page) -> bool:
+    """True when LinkedIn rendered its empty state on a collection page."""
+    try:
+        text = await page.evaluate("() => document.body ? document.body.innerText : ''")
+    except Exception:
+        return False
+    return "no matching jobs found" in (text or "").lower()
+
+
 async def _scrape_page_with_clicks(page, seen_ids: set, collection_name: str) -> list[dict]:
     """Extract all cards on the page by clicking each to load its detail panel for salary + description, returning fully enriched job dicts."""
     await _scroll_job_list(page)
 
     job_links = await page.query_selector_all('a[href*="/jobs/view/"]')
+    if not job_links:
+        return []
     # Build ordered unique list
     ordered = []
     for link in job_links:
@@ -812,6 +823,10 @@ async def _scrape_collection(page, url: str, collection_name: str) -> list[dict]
         logger.info(f"Page {page_num + 1}: {len(page_jobs)} new jobs")
 
         if not page_jobs:
+            if not all_jobs and await _says_no_matching_jobs(page):
+                logger.warning(
+                    f"LinkedIn: the '{collection_name}' collection has no matching jobs for this "
+                    "account (LinkedIn says: No matching jobs found)")
             logger.info(f"No new jobs on page {page_num + 1}, stopping pagination")
             break
 
