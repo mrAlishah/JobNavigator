@@ -5,20 +5,12 @@
 - Entrypoint: `workspace/adapters/runtime_entrypoint.md`
 - Local checkout: `~/Projects/myPersonal-SoT`
 
-Before coding or mutating Git:
-1. Resolve the current SoT from local `main` without switching branches.
-2. Otherwise use authenticated private GitHub access.
-3. Follow the canonical entrypoint and its referenced contracts.
-4. Load `workspace/context/personal/policies/development_conventions.md`.
-5. Do not use stale or copied policies.
+Mandatory before all repository-related engineering work, including read-only analysis and Git operations:
 
-If canonical instructions are unavailable, report and stop dependent mutations.
+1. Automatically resolve the current canonical SoT without requiring manual `@do:sot`; reuse verified context while it remains valid.
+2. Prefer local `main` without switching branches; otherwise use authenticated private GitHub access.
+3. Follow the canonical entrypoint and its applicable contracts.
+4. Read `workspace/context/personal/policies/development_conventions.md` completely, without truncation.
+5. Do not use stale, incomplete or copied policies.
 
-## Coding tools
-
-- Superpowers: check and apply an applicable skill before starting substantive work.
-- Serena: prefer symbolic search, references, and targeted code reads/edits; avoid full-file reads when unnecessary.
-- RTK: let the installed hook rewrite supported shell commands; bypass it only when raw output is required.
-- Ponytail: prefer the smallest maintainable solution; reuse existing code, platform features, and dependencies before adding abstractions.
-
-If a tool is unavailable or unsuitable for the task, use the native alternative instead.
+If mandatory instructions cannot be resolved or read completely, report the limitation and stop dependent work.
