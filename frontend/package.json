@@ -17,7 +17,8 @@
     "axios": "^1.7.9",
     "lucide-react": "^0.469.0",
     "recharts": "^2.15.0",
-    "diff": "^8.0.3"
+    "diff": "^8.0.3",
+    "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {
     "@types/react": "^18.3.18",

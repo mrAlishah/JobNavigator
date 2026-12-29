@@ -4,14 +4,23 @@
 // so main.jsx's import is the only line this feature adds to an upstream file.
 //
 //   <html data-nav="open">      the rail is open as a drawer
-//   <html data-filters="open">  the Feed shows its whole filter bar
 //   <html data-pane="detail">   Jobs/Applications show the open row, not the list
+//   <html data-view="other">    the middle button's view is on (VIEWS below)
 //
 // Opening a row adds a history entry, so the phone's own back button returns to the list.
 import './mobile.css'
 
 const PHONE = '(max-width: 767px)'
 const STORE = 'jobnavigator_mobile_detail'
+
+// The middle button, by screen: what it brings, and what it says once that is showing.
+const VIEWS = [
+  [/\/feed\/?$/, 'Filters', 'Filters'],                              // the whole filter bar
+  [/\/settings\/?$/, 'Sections', 'Sections'],                       // the section list
+  [/\/persona\/?$/, 'Autofill', 'Résumé'],                          // the second column
+  [/\/cover-letters\/?$/, 'Generate', 'Letters'],                   // the form beside the list
+  [/\/(?:resumes|cover-letters)\/[^/]+$/, 'Preview', 'Edit'],       // the page beside the form
+]
 
 const html = document.documentElement
 const isPhone = () => !!window.matchMedia?.(PHONE).matches
@@ -42,11 +51,12 @@ const push = window.history.pushState.bind(window.history)
 function routed(kind) {
   if (location.pathname !== path) {
     path = location.pathname
-    toggle('nav'); toggle('filters')
+    toggle('nav'); toggle('view')
     if (kind !== 'pop') mark(namesJob() ? 'link' : null)
     toggle('pane', 'detail', namesJob() && !!entries[idx()])
   } else if (kind === 'push') mark(inDetail() ? window.history.length : null)   // a link from one job to another
   url = location.href
+  paint()
 }
 for (const [name, kind] of [['pushState', 'push'], ['replaceState', 'replace']]) {
   const original = window.history[name].bind(window.history)
@@ -100,18 +110,22 @@ const menu = button('jnm-menu', '☰ Menu', () => {
   if (open) document.querySelector('.v2-rail[data-open="false"] [title="Expand navigation"]')?.click()
   toggle('nav', 'open', open)
 })
-const filters = button('jnm-filters', 'Filters', () => toggle('filters', 'open', html.dataset.filters !== 'open'))
+const view = button('jnm-view', '', () => toggle('view', 'other', html.dataset.view !== 'other'))
 const bar = make('nav', 'jnm-bar', { className: 'jn-v2' })
 bar.setAttribute('aria-label', 'Phone navigation')
-bar.append(menu, filters, button('jnm-back', '‹ Back', back))
+bar.append(menu, view, button('jnm-back', '‹ Back', back))
 const scrim = make('div', 'jnm-scrim', { onclick: () => toggle('nav') })
 document.body.append(scrim, bar)
 
 // The bar sits outside the shell, so it takes the theme and its own state from <html>.
-const paint = () => {
+function paint() {
   for (const key of ['theme', 'appearance']) if (html.dataset[key]) bar.dataset[key] = html.dataset[key]
   menu.setAttribute('aria-expanded', html.dataset.nav === 'open')
-  filters.setAttribute('aria-expanded', html.dataset.filters === 'open')
+  const other = html.dataset.view === 'other'
+  const labels = VIEWS.find(([route]) => route.test(location.pathname))
+  view.hidden = !labels || inDetail()
+  view.textContent = labels ? labels[other ? 2 : 1] : ''
+  view.setAttribute('aria-pressed', other)
 }
 new MutationObserver(paint).observe(html, { attributes: true })
 paint()
@@ -119,8 +133,33 @@ paint()
 document.addEventListener('click', (e) => {
   if (!isPhone() || !(e.target instanceof Element)) return
   if (e.target.closest('.v2-railitem')) toggle('nav')
+  if (e.target.closest('main .v2-anchor')) toggle('view')   // a Settings section was picked
   // a control inside a row does its own job; ⇧/Ctrl pick rows
   if (e.target.closest('a, button, .v2-rail-col, .v2-bdc') || e.shiftKey || e.ctrlKey || e.metaKey) return
   if (e.target.closest('main [data-row], main .v2-arow')) openDetail()
 })
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggle('nav') })
+
+// ── PDF preview ─────────────────────────────────────────────────────────────
+// The editors show their PDF in a frame, which a phone leaves empty. The pages are drawn
+// beside it instead: when Preview is opened, and again when the editor has a new file.
+const pages = make('div', 'jnm-pdf')
+let drawn = null
+async function preview() {
+  const frame = isPhone() && document.querySelector('iframe[title="pdf"], iframe[title="cover letter preview"]')
+  if (!frame) { if (drawn) { drawn = null; pages.remove(); pages.replaceChildren() } return }
+  if (frame.src === drawn || html.dataset.view !== 'other') return
+  const file = drawn = frame.src
+  if (frame.nextSibling !== pages) { pages.replaceChildren('Rendering the preview…'); frame.after(pages) }
+  try {
+    const { drawPdf } = await import('./mobilePdf')
+    const canvases = await drawPdf(file, pages.clientWidth - 20)
+    if (drawn === file) pages.replaceChildren(...canvases)
+  } catch (e) {
+    console.error('pdf preview', e)
+    if (drawn === file) pages.replaceChildren('The preview could not be drawn. Download still works.')
+  }
+}
+const watch = new MutationObserver(preview)
+watch.observe(document.body, { subtree: true, childList: true, attributeFilter: ['src'] })
+watch.observe(html, { attributeFilter: ['data-view'] })
