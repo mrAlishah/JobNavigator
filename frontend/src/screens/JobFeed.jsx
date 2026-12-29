@@ -8,6 +8,7 @@ import { LINK_KINDS, closedTag, linkKindParam, linkTag, openLink } from '../link
 import { isShortcut, track } from '../telemetry'
 import { Button, Card, Check as UICheck, CheckGlyph, CopyGlyph, CrossGlyph, Dot, FooterRow, GlyphBadge, HeaderRow, Heading, Helper, IconButton, Input, kb, Label, Link, Menu, MenuItem, Meter, ModalPanel, NavLink, PageTitle, Pill, Row, Rule, ScoreRing, SearchInput, SectionHead, Segmented, Spinner, TableHead, TableRow, Tag, ZOOM_MAX, ZOOM_MIN, ZoomFloater } from '../ui'
 import TailorNotes from './TailorNotes'
+import PostingReader from './PostingReader'
 import { ANALYZE, NO_BASES_HINT, SCORE_RESUME, TAILOR, activityText, noScoreSource,feedActivity, flightDetail, flightTypes, ghostTabs, tabBusy, tabBusyHint, tailorMarkTitle } from './feedActivity'
 import { PICK_KEY, clickMods, clickSelection } from './rowSelect'
 import { companyGroups, searchLabel, searchOptions, withSearchParam } from './feedScopes'
@@ -1868,6 +1869,7 @@ export default function V2JobFeed() {
                       </div>
                     ) : openLink(d) ? (
                       /* frame-blocked — canonical design panel */
+                      <PostingReader job={d} url={openLink(d)}>
                       <div style={{ flex: '1 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '44px 30px', minHeight: 0 }}>
                         <div style={{ maxWidth: '44ch', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 11, textAlign: 'center' }}>
                           {/* ui: keep — dashed 44px warning glyph, not an add-line */}
@@ -1884,6 +1886,7 @@ export default function V2JobFeed() {
                           </div>
                         </div>
                       </div>
+                      </PostingReader>
                     ) : (
                       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)', fontSize: 13 }}>No posting URL captured for this job.</div>
                     )}
