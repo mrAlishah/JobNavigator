@@ -18,7 +18,7 @@ services:
       - ${JN_GIT_COMMON_DIR:-./.git}:/app/.git-common:ro
 
   frontend:
-    # Diagnostic only. Use Caddy at http://192.168.178.33:8081 for the app.
+    # Diagnostic only. Use Caddy at http://192.168.178.47:8081 for the app.
     ports: !override
       - "127.0.0.1:13001:80"
 

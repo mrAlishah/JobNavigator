@@ -7,7 +7,7 @@ database, logins, backups and ports. Both read the same `.env`.
 |---|---|---|
 | Override file | `docker-compose.alish.yml` | `docker-compose.elsa.yml` |
 | Compose project | `jobnavigator-alish` | `jobnavigator-elsa` |
-| App (Caddy) | `http://localhost:8082` | `http://192.168.178.33:8081` |
+| App (Caddy) | `http://localhost:8082` | `http://192.168.178.47:8081` |
 | Reachable from | this computer | the local network |
 | Caddy HTTPS port (not served yet: the Caddyfile has only `:80`) | 18443 | 18444 |
 | PostgreSQL | `127.0.0.1:15432` | `127.0.0.1:15433` |
