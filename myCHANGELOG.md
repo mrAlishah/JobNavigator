@@ -51,6 +51,7 @@ Preserve in a merge: the legacy-id compatibility (`backend/resume_template_alias
 - **Repository:** `.gitignore` also ignores `.DS_Store`, `tmp/` and `misc`.
 
 ### Fixed
+- **Instance HTTPS ports no longer clash with a local HTTPS gateway:** Caddy's HTTPS host port is now 18443 for Alish (was 8443) and 18444 for Elsa (was 8444). The HTTP addresses (8082 and 8081) are unchanged.
 - **An Inactive base résumé is never picked to replace the sample:** upstream's one-time move of the default and company picks off the seeded sample now chooses the oldest *active* own base; with only inactive ones the sample stays.
 - **Duplicate drops tailor notes:** duplicating a tailored copy no longer carries that job's tailor notes onto the new base résumé.
 - **Update check knows the running commit in a Git worktree:** in a worktree `./.git` is a file pointing outside the container, so the dashboard said "The running commit is unknown". `docker-compose.alish.yml` and `docker-compose.elsa.yml` now also mount the main clone's `.git` read-only at `/app/.git-common`; setting `JN_GIT_COMMON_DIR` and `JN_GIT_DIR` in `.env` (steps in `misc/Docker-setup.md`) makes the backend read the real commit. Plain clones need nothing.
