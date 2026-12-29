@@ -7,8 +7,8 @@ database, logins, backups and ports. Both read the same `.env`.
 |---|---|---|
 | Override file | `docker-compose.alish.yml` | `docker-compose.elsa.yml` |
 | Compose project | `jobnavigator-alish` | `jobnavigator-elsa` |
-| App (Caddy) | `http://localhost:8082` | `http://192.168.178.47:8081` |
-| Reachable from | this computer | the local network |
+| App on this computer (Caddy) | `http://localhost:8082` | `http://localhost:8081` |
+| App from any device | `https://aisystem.fritz.box:8446` | `https://aisystem.fritz.box:8447` |
 | Caddy HTTPS port (not served yet: the Caddyfile has only `:80`) | 18443 | 18444 |
 | PostgreSQL | `127.0.0.1:15432` | `127.0.0.1:15433` |
 | Raw API | `127.0.0.1:18000` | `127.0.0.1:18001` |
@@ -17,9 +17,23 @@ database, logins, backups and ports. Both read the same `.env`.
 | Backups | `backups-alish/` | `backups-elsa/` |
 | LinkedIn session | `backend/.linkedin_api-alish/` | `backend/.linkedin_api-elsa/` |
 
-Only Caddy may listen on the network. Keep the database, the raw API, the frontend and Adminer on
-`127.0.0.1`: the raw API trusts the `X-Forwarded-For` header that Caddy sets, so a client that reaches it
-directly can avoid the limit on wrong passwords. Browsers and the Chrome extension use the app address.
+Every port stays on `127.0.0.1`. Other devices come in through the HTTPS gateway of this computer
+(`D:\Tools\https-gateway`), which passes 8446 and 8447 on to the two Caddy ports. Do not open a port on the
+network: the raw API and Caddy trust the `X-Forwarded-*` headers of the proxy before them
+(`JN_TRUSTED_PROXIES`), so a client that reaches them directly can avoid the limit on wrong passwords.
+
+## Connect from another device
+
+- **Certificate:** each device needs the gateway's root certificate (`aisystem-root.crt`) as a trusted root.
+- **Browser and Chrome extension:** open the address in the browser once. In the extension, set Settings ›
+  Server URL to the same address, enter that instance's Dashboard API Key and pick the account again.
+- **MCP client:** `https://aisystem.fritz.box:8446/api/mcp` (Elsa: 8447), see [MCP.md](MCP.md). A client on
+  Node.js reads the root certificate from `NODE_EXTRA_CA_CERTS`.
+- **Gmail:** Google must know the redirect address of the page you connect from, for example
+  `https://aisystem.fritz.box:8446/api/gmail/callback`.
+
+Cookies ignore the port, so both instances would share one login on `aisystem.fritz.box` and sign each other
+out. Elsa therefore uses its own cookie names (`JN_COOKIE_SUFFIX`).
 
 The session folders hold live LinkedIn cookies. Git and the image build ignore them; do not add them by hand.
 

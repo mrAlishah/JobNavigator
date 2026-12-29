@@ -1,3 +1,11 @@
+# A TLS proxy in front of this one says that the browser used https. Its forwarded headers count
+# only when JN_TRUSTED_PROXIES names it; keep this port off the network then.
+{
+    servers {
+        trusted_proxies static {$JN_TRUSTED_PROXIES:127.0.0.1/32}
+    }
+}
+
 :80 {
     # Baseline response headers for everything this site serves — frontend and API
     # alike (R4-T5-08). No HSTS: this stack is plain http on localhost.
