@@ -1299,13 +1299,14 @@ _READER_CSP = {"Content-Security-Policy": "sandbox; default-src 'unsafe-inline';
 @router.get("/{job_id}/cached-page")
 def get_cached_page(job_id: str, db: Session = Depends(get_db)):
     """Return the cached page as clean, readable HTML."""
+    from backend.api.posting_text import stored_text
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-    if not job.cached_page_html:
+    stored = stored_text(job)
+    if not stored:
         raise HTTPException(status_code=404, detail="No cached page available")
-    cached_at = job.page_cached_at.strftime("%b %d, %Y") if job.page_cached_at else "Unknown"
-    return HTMLResponse(content=_reader_html(job.cached_page_html, f"Cached on {cached_at}"), headers=_READER_CSP)
+    return HTMLResponse(content=_reader_html(*stored), headers=_READER_CSP)
 
 
 @router.post("/{job_id}/open-check")
@@ -1367,11 +1368,17 @@ async def get_live_page(job_id: str, db: Session = Depends(get_db)):
 
     from backend.scraper._shared.url_safety import safe_get, UnsafeURLError
     from backend.api.routes_applications import _extract_clean_content
+    from backend.api.posting_text import render_and_store
+    url = job_link(job)
+    raw, problem = "", "Posting returned no content"
     try:
-        resp = await safe_get(job_link(job), timeout=20, headers={
+        resp = await safe_get(url, timeout=20, headers={
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         })
+        if getattr(resp, "status_code", 200) in (404, 410):
+            # what such a page shows is an error or other jobs, never this posting
+            raise HTTPException(status_code=410, detail="The posting's page is no longer online")
         resp.raise_for_status()
         raw = resp.text[:2_000_000]
     except UnsafeURLError:
@@ -1379,18 +1386,20 @@ async def get_live_page(job_id: str, db: Session = Depends(get_db)):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Could not fetch posting: {e}")
-    if not (raw or "").strip():
-        raise HTTPException(status_code=502, detail="Posting returned no content")
+        problem = f"Could not fetch posting: {e}"
     from datetime import datetime, timezone
     from backend.scraper._shared.bot_wall import is_bot_wall
     if is_bot_wall(raw):
-        raise HTTPException(status_code=502, detail="The site answered with a robot check")
+        raw, problem = "", "The site answered with a robot check"
     # Probe: is there real server-rendered content, or a client-side app shell? JS-rendered
-    # postings come back near-empty (just a spinner without scripts) — treat that as a failure.
-    clean_html, text = _extract_clean_content(raw)
+    # postings come back near-empty (just a spinner without scripts) — those need a browser.
+    clean_html, text = _extract_clean_content(raw) if raw.strip() else ("", "")
     if len((text or "").strip()) < 200:
-        raise HTTPException(status_code=502, detail="Posting is rendered client-side — needs the extension")
+        if await render_and_store(db, job, url):
+            return HTMLResponse(content=_reader_html(job.cached_page_html, "Rendered page"), headers=_READER_CSP)
+        if raw.strip():
+            problem = "Posting is rendered client-side — needs the extension"
+        raise HTTPException(status_code=502, detail=problem)
     # warm the cache with cleaned text for scoring; never overwrite an existing snapshot
     if not job.cached_page_html and clean_html:
         try:

@@ -611,6 +611,35 @@ def test_cached_page_without_a_timestamp_says_unknown(client, test_db):
     assert "Cached on Unknown" in r.text
 
 
+def test_cached_page_falls_back_to_the_description(client, test_db):
+    job = make_job(test_db)
+    job.description = "Build <b> things & more"
+    test_db.commit()
+    r = assert_clean(client.get(f"/api/jobs/{job.id}/cached-page"), 200)
+    assert "Build &lt;b&gt; things &amp; more" in r.text
+    # an app shell stored as the page is not the posting, and does not hide the description, a real page does
+    job.cached_page_html, job.cached_page_text = "<p>Loading</p>", "Loading"
+    test_db.commit()
+    assert "things &amp; more" in client.get(f"/api/jobs/{job.id}/cached-page").text
+    job.description = None
+    test_db.commit()
+    assert_clean(client.get(f"/api/jobs/{job.id}/cached-page"), 404)
+    job.cached_page_html, job.cached_page_text = "<p>The page</p>", "The page " * 40
+    test_db.commit()
+    assert "<p>The page</p>" in client.get(f"/api/jobs/{job.id}/cached-page").text
+
+
+def test_description_html_reads_markdown_plain_text_and_html():
+    from backend.api.posting_text import description_html
+    out = description_html("#### **Team**\n\nAbout us\n--------\nOne\\-stop **shop**\n\n* Go\n\n* [Docs](https://e.com/a?b=1&c=2)\nEnd <script>x</script>")
+    assert out.split("\n") == [
+        "<h3><strong>Team</strong></h3>", "<h3>About us</h3>", "<p>One-stop <strong>shop</strong></p>", "<ul>", "<li>Go</li>",
+        '<li><a href="https://e.com/a?b=1&amp;c=2" target="_blank">Docs</a></li>', "</ul>", "<p>End &lt;script&gt;x&lt;/script&gt;</p>"]
+    assert "[x](javascript:" in description_html("[x](javascript:alert(1))")
+    cleaned = description_html('<p onclick="x()">Hi</p><script>bad()</script>')
+    assert "Hi" in cleaned and "onclick" not in cleaned and "bad" not in cleaned
+
+
 # ── GET /{job_id}/frame-check ────────────────────────────────────────────────
 
 def test_frame_check_without_a_url_is_not_embeddable(client, test_db):
@@ -698,6 +727,50 @@ def test_live_page_returns_the_pages_own_html_and_warms_the_cache(client, test_d
     test_db.refresh(job)
     assert job.cached_page_html and "Responsibilities" in job.cached_page_text
     assert job.page_cached_at
+
+
+@pytest.fixture
+def _browser(client, monkeypatch):
+    """Stands in for `_cache_job_page` (the `client` fixture makes it do nothing): stores `_browser.text`."""
+    from types import SimpleNamespace
+    from backend.api import posting_text, routes_applications
+    from backend.models.db import Job
+    fake = SimpleNamespace(text=None, calls=0, db=None)
+
+    async def _cache(job_id, url):
+        fake.calls += 1
+        if fake.text:
+            job = fake.db.query(Job).filter(Job.id == _uuid.UUID(job_id)).first()
+            job.cached_page_html, job.cached_page_text = f"<p>{fake.text}</p>", fake.text
+            fake.db.commit()
+
+    monkeypatch.setattr(routes_applications, "_cache_job_page", _cache)
+    monkeypatch.setattr(posting_text, "_tried", {})
+    return fake
+
+
+def test_live_page_renders_a_page_built_by_scripts_once(client, test_db, monkeypatch, _browser):
+    _patch_safe_get(monkeypatch, _Resp(text="<html><body>Loading</body></html>"))
+    job = make_job(test_db)
+    assert_clean(client.get(f"/api/jobs/{job.id}/live-page"), 502)
+    assert_clean(client.get(f"/api/jobs/{job.id}/live-page"), 502)
+    assert _browser.calls == 1                        # a page that gave nothing is not rendered on every visit
+    other = make_job(test_db, url="https://e.com/other", external_id="lp-other")
+    _browser.text, _browser.db = "Responsibilities. " * 40, test_db
+    r = assert_clean(client.get(f"/api/jobs/{other.id}/live-page"), 200)
+    assert "Responsibilities" in r.text
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_live_page_never_takes_a_removed_page_for_the_posting(client, test_db, monkeypatch, _browser, status):
+    gone = _Resp(text=_LONG_BODY)
+    gone.status_code = status
+    _patch_safe_get(monkeypatch, gone)
+    job = make_job(test_db)
+    r = assert_clean(client.get(f"/api/jobs/{job.id}/live-page"), 410)
+    assert "no longer online" in r.text
+    test_db.refresh(job)
+    assert not job.cached_page_html and not _browser.calls
 
 
 def test_live_page_does_not_store_a_robot_check(client, test_db, monkeypatch):
