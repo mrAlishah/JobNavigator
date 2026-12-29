@@ -1382,6 +1382,10 @@ async def get_live_page(job_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=502, detail=f"Could not fetch posting: {e}")
     if not (raw or "").strip():
         raise HTTPException(status_code=502, detail="Posting returned no content")
+    from datetime import datetime, timezone
+    from backend.scraper._shared.bot_wall import is_bot_wall
+    if is_bot_wall(raw):
+        raise HTTPException(status_code=502, detail="The site answered with a robot check")
     # Probe: is there real server-rendered content, or a client-side app shell? JS-rendered
     # postings come back near-empty (just a spinner without scripts) — treat that as a failure.
     clean_html, text = _extract_clean_content(raw)
@@ -1392,6 +1396,7 @@ async def get_live_page(job_id: str, db: Session = Depends(get_db)):
         try:
             job.cached_page_html = clean_html
             job.cached_page_text = text
+            job.page_cached_at = datetime.now(timezone.utc)
             db.commit()
         except Exception:
             db.rollback()

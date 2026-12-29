@@ -1,0 +1,186 @@
+/* Phone layout (fork-owned; see mobile.js).
+
+   The screens are written for a desktop and carry their layout as inline styles.
+   This file overrides those styles below 768px and changes no screen, so an
+   upstream merge has nothing here to conflict with. The price is that a rule finds
+   its element by class name or by an inline value such as `flex: 0 1 472px`.
+   __tests__/mobile.test.js lists every such hook and fails, naming the source file,
+   when upstream changes one.
+
+   A screen with two columns shows one at a time; the bar's middle button brings the
+   other (VIEWS in mobile.js). */
+
+#jnm-bar, #jnm-scrim, #jnm-pdf { display:none; }
+
+@media (max-width:767px) {
+  :root { --jnm-bar:52px; }
+
+  /* ── bottom bar ── */
+  body:has(.v2-rail) #jnm-bar {
+    display:grid; grid-template-columns:repeat(3, 1fr); position:fixed; inset:auto 0 0; z-index:50; height:var(--jnm-bar);
+    background:var(--rail); border-top:1px solid var(--rail-line);
+  }
+  #jnm-bar button { color:var(--rail-ink); font:500 14px/1 var(--sans); touch-action:manipulation; }
+  #jnm-bar button[aria-expanded="true"], #jnm-bar button[aria-pressed="true"] { background:var(--rail-active); }
+  #jnm-bar button[hidden] { display:block; visibility:hidden; }
+  #jnm-back { visibility:hidden; }
+  html[data-pane="detail"] #jnm-back { visibility:visible; }
+
+  /* ── shell: the app ends above the bar, the rail is a drawer ── */
+  .jn-v2:has(> .v2-rail) { height:calc(100vh - var(--jnm-bar)) !important; height:calc(100dvh - var(--jnm-bar)) !important; }
+  .v2-rail {
+    position:fixed !important; inset:0 auto var(--jnm-bar) 0; z-index:55; width:min(80vw, 290px) !important;
+    transform:translateX(-105%); visibility:hidden; transition:transform .2s ease, visibility .2s !important;
+  }
+  /* `none`, not translateX(0): a transform would become the containing block of the account menu, which is position:fixed */
+  html[data-nav="open"] .v2-rail { transform:none; visibility:visible; }
+  html[data-nav="open"] #jnm-scrim { display:block; position:fixed; inset:0 0 var(--jnm-bar); z-index:54; background:rgba(0,0,0,.45); }
+  .v2-railitem { min-height:42px; }
+  /* no icon strip on a phone, so no control to get one */
+  .v2-railfoot > [title="Collapse to icons"], .v2-railfoot > [title="Collapse to icons"] + span { visibility:hidden; }
+
+  /* ── anything that floats ── */
+  .v2-menu { max-width:calc(100vw - 16px); }
+  [role="dialog"] { max-width:calc(100vw - 16px) !important; max-height:calc(100dvh - 16px) !important; overflow:auto !important; }
+  /* a dialog's buttons go under the note beside them; its tables scroll sideways */
+  [role="dialog"] .v2-footerrow, [role="dialog"] > [style*="align-items: center"]:last-child { flex-wrap:wrap; justify-content:flex-end; }
+  [role="dialog"] .v2-footerrow > span:first-child { flex:1 1 100% !important; }
+  [role="dialog"] .v2-scroll:has(> [style*="position: sticky; top: 0px"]) > * { min-width:680px; }
+  [style*="position: fixed"][style*="bottom: 16px"][style*="z-index: 80"] { bottom:calc(var(--jnm-bar) + 10px) !important; left:10px; right:10px !important; }
+
+  /* ── every page header ── */
+  main [style*="22px 30px 16px"] { padding:12px 14px 10px !important; gap:10px !important; }
+  /* a search field, or more than one button, goes under the title */
+  main [style*="22px 30px 16px"]:has(input, > :last-child > :nth-child(2)) { flex-wrap:wrap; }
+  main [style*="22px 30px 16px"]:has(input) > :first-child, main [style*="22px 30px 16px"] > :has(input) { flex:1 1 100% !important; min-width:0; margin-left:0 !important; }
+  main [style*="22px 30px 16px"] span:has(> input) { flex:1 1 auto !important; }
+  main [style*="22px 30px 16px"] > :last-child:has(> :nth-child(2)) { gap:6px !important; }
+  main [style*="22px 30px 16px"] .v2-btn { padding:0 14px !important; }
+
+  /* ── Jobs and Applications: filter bar ── */
+  main header + div[style*="0px 30px 14px 24px"] { padding:0 14px 10px !important; flex-wrap:wrap !important; }
+  /* Jobs: search and sort stay, the filters in use stay, the rest waits for the Filters button */
+  main header + div:has([aria-label="Search job titles"]) > :first-child { flex:1 1 0% !important; min-width:200px; }
+  main header + div:has([aria-label="Search job titles"]) > :first-child > * { width:100% !important; }
+  main header + div:has([aria-label="Search job titles"]) > :last-child { order:-1; margin-left:0 !important; }
+  main header + div:has([aria-label="Search job titles"]) > :first-child { order:-2; }
+  html:not([data-view="other"]) main header + div:has([aria-label="Search job titles"]) > :not(:first-child, :last-child):not(:has([aria-pressed="true"])) { display:none; }
+  /* Applications: search on its own line; the hint is about a keyboard */
+  main header + div > .v2-fieldwrap { flex:1 1 100% !important; }
+  main header + div > .v2-fieldwrap ~ span[style*="letter-spacing: 0.02em"] { display:none; }
+
+  /* ── Jobs and Applications: one pane at a time ──
+     The hidden list keeps its box (the detail is pulled over it) instead of
+     display:none: it keeps its scroll position, and the Feed's "is the end in view"
+     check would read an unboxed list as "yes" and load every page. */
+  main section[style*="flex: 0 1 472px"], main div[style*="flex: 0 0 472px"] {
+    flex:0 0 100% !important; width:100% !important; min-width:0 !important; border-right:0 !important;
+  }
+  main div[style*="flex: 0 0 472px"] { padding-left:12px !important; padding-right:12px !important; }
+  main section[style*="flex: 0 1 472px"] + *, main div[style*="flex: 0 0 472px"] + * { display:none !important; }
+  html[data-pane="detail"] main section[style*="flex: 0 1 472px"], html[data-pane="detail"] main div[style*="flex: 0 0 472px"] {
+    visibility:hidden; margin-right:-100% !important;
+  }
+  html[data-pane="detail"] main section[style*="flex: 0 1 472px"] + *, html[data-pane="detail"] main div[style*="flex: 0 0 472px"] + * {
+    display:flex !important; flex:0 0 100% !important; width:100%;
+  }
+  html[data-pane="detail"] main header, html[data-pane="detail"] main header + div { display:none !important; }
+  main div[style*="flex: 0 0 472px"] ~ [style*="width: 472px"] { width:100% !important; }
+
+  /* the list head's keyboard hints */
+  main section[style*="flex: 0 1 472px"] > :first-child span[style*="letter-spacing: 0.02em"], main [title="Keyboard shortcuts"] { display:none !important; }
+  /* list rows: save, skip and more get a finger's width */
+  main [data-row] > .v2-rail-col { flex-basis:46px !important; }
+
+  /* detail: the desktop gutters are a tenth of this screen each */
+  main section[style*="flex: 0 1 472px"] + * [style*="px 30px"] { padding-right:14px !important; }
+  main section[style*="flex: 0 1 472px"] + * [style*="8px 30px 8px 4px"] { flex-wrap:wrap; justify-content:flex-end; }
+  main section[style*="flex: 0 1 472px"] + * [style*="height: 24px"] { white-space:nowrap; }
+  main section[style*="flex: 0 1 472px"] + * :has(> .v2-tab) { overflow:auto hidden; }
+  main section[style*="flex: 0 1 472px"] + * :has(> .v2-tab) > * { flex-shrink:0; }
+  main div[style*="flex: 0 0 472px"] + * > [style*="16px 26px 14px"] > :first-child { flex-wrap:wrap; justify-content:flex-end; }
+  main div[style*="flex: 0 0 472px"] + * > [style*="16px 26px 14px"] > :first-child > :first-child { flex-basis:100% !important; }
+  main div[style*="flex: 0 0 472px"] + * [style*="px 26px"] { padding-left:16px !important; padding-right:14px !important; }
+  main div[style*="flex: 0 0 472px"] + * [style*="grid-template-columns: 1fr 1fr"], [role="dialog"] [style*="grid-template-columns: 1fr 1fr"] { grid-template-columns:minmax(0, 1fr) !important; }
+
+  /* ── Searches: a card's controls go under its name ── */
+  main [style*="14px 30px 24px"] { padding:12px 12px 24px !important; }
+  main div[style*="padding: 11px 16px; cursor: pointer"] { flex-wrap:wrap; }
+  main div[style*="padding: 11px 16px; cursor: pointer"] > div[style*="flex: 1 1 0%"] { flex-basis:calc(100% - 24px) !important; }
+  main [style*="flex: 0 0 169px"] { margin-left:auto !important; }
+  main [style*="grid-template-columns: 1.2fr 1fr 1fr"], main [style*="grid-template-columns: 1.4fr 1fr"] { grid-template-columns:minmax(0, 1fr) !important; }
+
+  /* ── Companies: a table row becomes a card ── */
+  main [style*="2px 30px 12px 24px"] { padding:0 14px 10px !important; }
+  main [style*="2px 30px 12px 24px"] > span:has(> input) { flex:1 1 100% !important; }
+  main [style*="2px 30px 12px 24px"] > [style*="height: 20px"] { display:none !important; }
+  main [style*="0px 30px 0px 24px"]:not(.v2-crow) { display:none !important; }
+  .v2-crow { flex-wrap:wrap; height:auto !important; padding:10px 14px !important; row-gap:8px !important; }
+  .v2-crow > [style*="flex: 1.9 1 0%"] { order:1; flex:1 1 150px !important; min-width:0 !important; }
+  .v2-crow > [style*="flex: 0 0 74px"] { flex:0 0 auto !important; }
+  .v2-crow > [style*="flex: 0 0 74px"]::before { content:"open "; }
+  .v2-crow > .v2-cactions { order:1; flex:0 0 auto !important; }
+  .v2-crow > [style*="flex: 1 1 0%"] { flex-basis:120px !important; min-width:0 !important; }
+
+  /* ── Stats ── */
+  main [style*="18px 30px 30px"] { padding:12px 12px 24px !important; }
+  main [style*="display: flex"]:has(> [style*="14px 20px 10px"][style*="border-right"]) { flex-wrap:wrap; }
+  main [style*="14px 20px 10px"][style*="border-right"] { flex:1 1 40% !important; border-right:0 !important; }
+  main [style*="14px 20px 10px"][style*="border-right"] > span { white-space:normal !important; }
+  main [style*="grid-template-columns: 1fr 1fr; gap: 12px"] { grid-template-columns:minmax(0, 1fr) !important; }
+  main [style*="height: 230px"] { height:auto !important; min-height:230px; }
+  main [style*="height: 300px"] { height:auto !important; }
+  main [style*="align-items: baseline; gap: 9px"] { flex-wrap:wrap; }
+  main [style*="align-items: baseline; gap: 9px"] > [style*="flex: 1 1 0%"]:not(:empty) { order:1; flex-basis:100% !important; }
+  #runs > div:last-child { overflow-x:auto; }
+  #runs > div:last-child > * { min-width:700px; }
+
+  /* ── Settings: the section list covers the settings while it is open ── */
+  main div[style*="flex: 0 0 216px"] { flex:0 0 100% !important; margin-right:-100%; z-index:1; background:var(--bg); border-right:0 !important; visibility:hidden; }
+  html[data-view="other"] main div[style*="flex: 0 0 216px"] { visibility:visible; }
+  main div[style*="flex: 0 0 216px"] .v2-anchor { height:42px !important; font-size:14px !important; }
+  main [style*="0px 40px 40px"] { padding:0 14px 40px !important; }
+  /* an account's name keeps a line of its own */
+  main [role="table"] > * { flex-wrap:wrap; }
+  main [role="table"] [role="cell"]:has(> .v2-acctstats) { flex-basis:calc(100% - 44px) !important; }
+  main [role="table"] [style*="flex: 0 0 240px"] { flex:1 1 100% !important; justify-content:flex-start !important; }
+  main [style*="34px 0px 6px"], main [style*="34px 0px 6px"] > span { flex-wrap:wrap; }
+
+  /* ── Persona, Résumés, Cover Letters ── */
+  main [style*="0px 26px 24px"] { padding:0 14px 24px !important; }
+  main [style*="13px 30px 9px"], main [style*="10px 30px 22px"] { padding-left:14px !important; padding-right:14px !important; }
+  main [style*="gap: 12px; line-height: 28px"] { flex-wrap:wrap; row-gap:0 !important; }
+  main [style*="gap: 12px; line-height: 28px"] > :first-child { flex:1 1 0% !important; }
+  main [style*="gap: 12px; line-height: 28px"] > :nth-child(2) { order:1; flex:1 1 100%; }
+
+  /* ── the two editors: the bars above the columns ── */
+  main [style*="10px 24px"] { padding:8px 14px !important; flex-wrap:wrap; row-gap:2px !important; }
+  main [style*="9px 24px"] { padding:8px 14px !important; flex-wrap:wrap; row-gap:6px !important; justify-content:flex-end; }
+  main [style*="9px 24px"] > span:first-child { flex:1 1 100%; }
+  main [style*="9px 24px"] > [style*="flex: 1 1 0%"] { flex-basis:calc(100% - 50px) !important; }
+  main [style*="9px 24px"] > [style*="flex: 1 1 0%"] > * { white-space:normal !important; }
+  html[data-view="other"] main [style*="9px 24px"] { display:none !important; }
+  /* a letter's paragraph shows all its lines, not four of them */
+  main textarea[rows="4"] { field-sizing:content; }
+
+  /* ── two columns, one at a time ──
+     Both keep their box and lie on top of each other: a text field measures its own
+     height when it mounts, and the PDF viewer its width, also in the hidden column. */
+  main :is(div[style*="flex: 1.1 1 0%"], div[style*="flex: 0 0 340px"], section[style*="flex: 0 0 47%"]) { flex:0 0 100% !important; min-width:0 !important; border-right:0 !important; }
+  main :is(div[style*="flex: 1.1 1 0%"], div[style*="flex: 0 0 340px"], section[style*="flex: 0 0 47%"]) + * { flex:0 0 100% !important; min-width:0 !important; margin-left:-100% !important; }
+  main :is(div[style*="flex: 0 0 340px"], section[style*="flex: 0 0 47%"]) { padding-left:14px !important; padding-right:14px !important; }
+  html:not([data-view="other"]) main :is(div[style*="flex: 1.1 1 0%"], section[style*="flex: 0 0 47%"]) + *,
+  html[data-view="other"] main :is(div[style*="flex: 1.1 1 0%"], section[style*="flex: 0 0 47%"]),
+  html:not([data-view="other"]) main div[style*="flex: 0 0 340px"],
+  html[data-view="other"] main div[style*="flex: 0 0 340px"] + * { visibility:hidden !important; }
+
+  /* the editors' PDF, drawn page by page (mobilePdf.js) in place of the frame */
+  #jnm-pdf { display:block; height:100%; overflow:auto; padding:10px; text-align:center; color:var(--muted); font-size:13px; }
+  #jnm-pdf canvas { display:block; width:100%; height:auto; margin-bottom:10px; background:#fff; }
+  iframe:has(+ #jnm-pdf) { display:none; }
+
+  /* iOS zooms the page into any field whose text is under 16px */
+  @supports (-webkit-touch-callout:none) {
+    input, select, textarea { font-size:16px !important; }
+  }
+}

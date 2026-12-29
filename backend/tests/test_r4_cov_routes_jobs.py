@@ -697,6 +697,15 @@ def test_live_page_returns_the_pages_own_html_and_warms_the_cache(client, test_d
     assert r.headers["content-security-policy"].startswith("sandbox;")
     test_db.refresh(job)
     assert job.cached_page_html and "Responsibilities" in job.cached_page_text
+    assert job.page_cached_at
+
+
+def test_live_page_does_not_store_a_robot_check(client, test_db, monkeypatch):
+    _patch_safe_get(monkeypatch, _Resp(text=_LONG_BODY.replace("<head>", "<head><title>Just a moment...</title>"), url="https://e.com/final"))
+    job = make_job(test_db)
+    assert_clean(client.get(f"/api/jobs/{job.id}/live-page"), 502)
+    test_db.refresh(job)
+    assert not job.cached_page_html
 
 
 def test_live_page_never_overwrites_an_existing_snapshot(client, test_db, monkeypatch):

@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import './base.css'
+import './mobile'   // fork: phone layout
 import { loadDemo } from './demoHooks'
 
 async function boot() {
