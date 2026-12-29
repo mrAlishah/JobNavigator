@@ -139,6 +139,7 @@ tmp/
 backend/gmail_token.json
 backend/gmail_credentials.json
 backend/.linkedin_api/
+backend/.linkedin_api-*/
 
 # Garamond templates — licensed fonts, kept local only
 backend/resume_templates/garamond/
@@ -162,6 +163,7 @@ docs/*
 !docs/CLI-RUNNERS.md
 !docs/RUNNER-MANAGEMENT-PLAN.md
 !docs/MCP.md
+!docs/DOCKER-INSTANCES.md
 docker-compose.test.yml
 
 # git worktrees (isolated feature branches)

@@ -4,7 +4,7 @@ __pycache__
 node_modules
 backups
 .env
-.linkedin_api
+**/.linkedin_api*
 docs
 *.md
 !README.md
