@@ -3,7 +3,7 @@
 - Repository: `mrAlishah/myPersonal-SoT`
 - Ref: `main`
 - Entrypoint: `workspace/adapters/runtime_entrypoint.md`
-- Local checkout: `~/Projects/myPersonal-SoT`
+- Local checkout: macos=`~/Projects/myPersonal-SoT` , windows= `E:\Projects\myPersonal-SoT`
 
 Mandatory before all repository-related engineering work, including read-only analysis and Git operations:
 
