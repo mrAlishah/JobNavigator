@@ -86,6 +86,8 @@ import base64
 import hashlib
 import hmac
 import json
+import os
+import re
 import secrets
 import threading
 import time
@@ -94,7 +96,16 @@ import weakref
 from collections import deque
 from typing import Optional
 
-COOKIE_NAME = "jn_account"
+
+def _cookie_name(base: str) -> str:
+    """A browser shares cookies between the ports of one host name, so two installs behind
+    one name sign each other out. JN_COOKIE_SUFFIX gives an install its own names."""
+    suffix = re.sub(r"[^A-Za-z0-9_-]", "", os.getenv("JN_COOKIE_SUFFIX", ""))
+    return f"{base}_{suffix}" if suffix else base
+
+
+SESSION_COOKIE = _cookie_name("jn_session")
+COOKIE_NAME = _cookie_name("jn_account")
 COOKIE_MAX_AGE = 60 * 60 * 24 * 30          # same lifetime as jn_session
 SECRET_KEY = "account_cookie_secret"
 OWNER_UNLOCK_SECONDS = 15 * 60

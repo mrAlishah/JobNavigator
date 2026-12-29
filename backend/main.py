@@ -263,7 +263,7 @@ async def _api_key_auth(request: Request, call_next):
 
     # Accept either X-API-Key header (API clients, extension) OR jn_session cookie (browser)
     header_key = request.headers.get("X-API-Key", "")
-    api_key = header_key or request.cookies.get("jn_session", "")
+    api_key = header_key or request.cookies.get(acct_auth.SESSION_COOKIE, "")
 
     # QA F4 / R1-11: the key check, the account lookup and the last-active write are
     # blocking DB calls; they run in the threadpool (which copies the context), so a
@@ -482,7 +482,7 @@ async def set_session(body: dict, response: _Response, request: Request):
         # First-run (no key configured) is OK - set cookie to empty, middleware will allow
         cookie_value = api_key or ""
         response.set_cookie(
-            key="jn_session",
+            key=acct_auth.SESSION_COOKIE,
             value=cookie_value,
             httponly=True,
             samesite="strict",
@@ -498,7 +498,7 @@ async def set_session(body: dict, response: _Response, request: Request):
 async def logout(request: Request, response: _Response):
     """Clear the install session cookie and this browser's account cookie (ending its owner unlock)."""
     _revoke_cookie_unlock(request)
-    response.delete_cookie(key="jn_session", samesite="strict", httponly=True)
+    response.delete_cookie(key=acct_auth.SESSION_COOKIE, samesite="strict", httponly=True)
     acct_auth.clear_account_cookie(response)
     return {"ok": True}
 
