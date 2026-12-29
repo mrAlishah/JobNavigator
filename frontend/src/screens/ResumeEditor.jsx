@@ -18,6 +18,7 @@ import {
   SectionShell, SectionEditor, BandRule, StyleSettings, STYLE_AREAS, styleAreaLabel,
 } from './ResumeSections'
 import ResumeName from './ResumeName'
+import { duplicateData } from './duplicateData'
 import { dataWithSavedSide, effectiveImageSide, templateFor } from '../templateAliases'
 import { Band, Button, Check, ChoiceCard, ChoiceModal, ChoiceRow, CopyGlyph, FooterRow, Heading, HeaderRow, Helper, IconButton, Input, Label, Menu, MenuHead, MenuItem, ModalPanel, Mono, NavLink, Pill, Rule, ScoreRing, Spinner, Surface, Textarea, ToolbarTrigger } from '../ui'
 import TailorNotes from './TailorNotes'
@@ -383,15 +384,15 @@ export default function ResumeEditor() {
     })
   }, [doc, id, navigate, pushToast])
 
-  // Base-only: a fresh, independent base with the same content — no job_id/parent_id,
-  // so nothing job-specific (_tailor_context/_score) needs stripping from json_data.
+  // From a base or a tailored copy: a fresh, independent base with the same content — no job_id/parent_id,
+  // and nothing of the copy's own job in json_data (duplicateData).
   const duplicateResume = useCallback(async () => {
     setHeadMenu(false)
     try {
       const { data: copy } = await api.post('/resumes', {
         name: `${doc.name} (copy)`, is_base: true,
         template: doc.template, page_format: doc.page_format,
-        json_data: { ...data, _tailor_notes: undefined },   // notes belong to one job's tailor run
+        json_data: duplicateData(data),
       })
       pushToast({ kind: 'success', msg: `“${copy.name}” created.`, action: 'Open ↗', onAction: () => navigate(`/resumes/${copy.id}`) })
     } catch (e) { pushToast({ kind: 'error', msg: e.response?.data?.detail || 'Duplicate failed.' }) }
