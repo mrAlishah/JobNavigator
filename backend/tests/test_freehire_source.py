@@ -49,6 +49,11 @@ def test_parse_job_maps_fields_and_strips_description():
     assert j["salary_currency"] == "USD" and j["salary_period"] == "year"
 
 
+def test_parse_job_without_employer_link_uses_the_freehire_page():
+    j = freehire._parse_job({"title": "Go Developer", "url": "", "public_slug": "go-developer-acme-x1"})
+    assert j["url"] == "https://freehire.me/jobs/go-developer-acme-x1"
+
+
 def test_parse_job_tolerates_missing_fields():
     j = freehire._parse_job({})
     assert j["title"] == "" and j["company"] == "" and j["url"] == ""

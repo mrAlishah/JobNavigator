@@ -54,6 +54,8 @@ Preserve in a merge: the legacy-id compatibility (`backend/resume_template_alias
 - **Repository:** `.gitignore` also ignores `.DS_Store` and `tmp/`.
 
 ### Fixed
+- **freehire postings without an employer link are kept:** freehire sends an empty link for most boards (only Adzuna postings carry one), and those jobs were counted but silently never stored. They now link to the posting's own page on freehire.me.
+- **freehire jobs are stored with their full text:** freehire's search answers with only the first ~1000 characters, so language and other requirements further down never reached scoring and tailoring. The full text of each new job is now read from its own page (three at a time); if that fails, the excerpt is kept. Jobs stored before this keep their short text.
 - **Both instances stay signed in under one host name:** browsers share cookies between ports, so signing in to Elsa ended the session of Alish on the same name. `JN_COOKIE_SUFFIX` gives an install its own cookie names; Elsa uses it and asks for the key once more at most.
 - **Links are https behind an HTTPS gateway:** MCP download links and the Gmail redirect address were built with `http://`. Caddy now accepts the forwarded protocol of the proxies in `JN_TRUSTED_PROXIES` (both instance files set it; the default is unchanged).
 - **LinkedIn sessions stay out of Git and the images:** the per-instance folders `backend/.linkedin_api-*` are ignored by Git, and no LinkedIn session folder is copied into the backend image any more (the old `.dockerignore` entry matched only the repository root). Rebuild images made before this change.

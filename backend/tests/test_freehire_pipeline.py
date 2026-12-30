@@ -1,5 +1,8 @@
 """freehire orchestrator wiring + preview/run pipeline (no network); uses the shared `test_db` fixture, which rebinds the module-level SessionLocal so run()'s internal session hits the test DB."""
 import json
+from types import SimpleNamespace
+
+import httpx
 import pytest
 
 from backend.models.db import Setting, Search, Job
@@ -9,6 +12,25 @@ def _job(title, company, url, desc="Great role", slug="s"):
     return {"title": title, "company": company, "url": url, "location": "US",
             "description": desc, "posted": None, "public_slug": slug,
             "seniority": None, "employment_type": None}
+
+
+@pytest.fixture(autouse=True)
+def detail_api(monkeypatch):
+    """The per-job API without network: `texts` maps a slug to its full HTML, any other slug fails; `asked` lists the calls."""
+    import backend.scraper.sources.freehire as fh
+    texts, asked = {}, []
+
+    def handler(request):
+        slug = request.url.path.rsplit("/", 1)[-1]
+        asked.append(slug)
+        if slug not in texts:
+            return httpx.Response(404, json={"error": "not found"})
+        return httpx.Response(200, json={"data": {"description": texts[slug]}})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(fh.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    return SimpleNamespace(texts=texts, asked=asked)
 
 
 # ── orchestrator wiring ─────────────────────────────────────────────────────
@@ -165,3 +187,40 @@ async def test_run_applies_annual_salary_only(monkeypatch, test_db):
     assert rows["Yearly"].salary_min == 150000 and rows["Yearly"].salary_max == 200000
     assert rows["Yearly"].salary_source == "posting"
     assert rows["Monthly"].salary_min is None  # month period not stored as annual
+
+
+@pytest.mark.asyncio
+async def test_run_stores_the_full_text_of_new_jobs_only(monkeypatch, test_db, detail_api):
+    search = Search(name="t", search_mode="freehire", results_wanted=10,
+                    search_term="e", title_exclude_keywords=["intern"], company_exclude=[])
+    test_db.add(search)
+    test_db.commit()
+
+    import backend.scraper.sources.freehire as fh
+
+    async def fake_collect(_search):
+        return [_job("Long", "Acme", "https://a/1", desc="Short text", slug="long"),
+                _job("Gone", "Acme", "https://a/2", desc="Excerpt stays", slug="gone"),
+                _job("Shorter", "Acme", "https://a/3", desc="The longer excerpt", slug="shorter"),
+                _job("Data Intern", "Acme", "https://a/4", slug="intern")]
+    monkeypatch.setattr(fh, "_collect", fake_collect)
+
+    async def noop(job, db=None, h1b_median=None):
+        pass
+    monkeypatch.setattr(fh, "analyze_inline", noop)
+    monkeypatch.setattr("backend.activity.log_activity", lambda *a, **k: None)
+    detail_api.texts.update(long="<p>Short text and <b>German C2</b> is required</p>", shorter="<p>Tiny</p>")
+
+    res = await fh.run(search)
+    assert res["error"] is None and res["new_jobs"] == 3
+    assert sorted(detail_api.asked) == ["gone", "long", "shorter"]   # not the filtered title
+
+    test_db.expire_all()
+    texts = {j.title: j.description for j in test_db.query(Job).all()}
+    assert "German C2" in texts["Long"] and "<" not in texts["Long"]
+    assert texts["Gone"] == "Excerpt stays"
+    assert texts["Shorter"] == "The longer excerpt"
+
+    detail_api.asked.clear()
+    await fh.run(search)
+    assert detail_api.asked == []   # stored jobs are not read again

@@ -1,7 +1,8 @@
-"""freehire.me source — open aggregator REST API (no auth); returns the employer's own apply URL, a full HTML description, location, skills and enrichment in the search response, so no per-hit detail fetch is needed.
+"""freehire.me source — open aggregator REST API (no auth); the search response carries location, skills, enrichment and only the first ~1000 characters of the description, so run() reads the full text of each new job from the job's own API page.
 
 Configured via the Search's `direct_url` (a freehire URL whose query params are forwarded verbatim, `limit`/`offset`/`page` ignored since we paginate) and/or `search_term` (used as `q=`, overriding any q in direct_url); at least one must be set.
 """
+import asyncio
 import logging
 import time
 from datetime import datetime, timezone
@@ -24,7 +25,11 @@ from backend.scraper._shared.html_text import html_to_text as _strip_html  # fre
 logger = logging.getLogger("jobnavigator.freehire")
 
 API_URL = "https://freehire.me/api/v1/jobs/search"
+JOB_API_URL = "https://freehire.me/api/v1/jobs/"
+JOB_PAGE_URL = "https://freehire.me/jobs/"
 PAGE_SIZE = 100
+_DETAIL_CONCURRENCY = 3
+_HEADERS = {"User-Agent": "JobNavigator/1.0 (+freehire source)"}
 _MAX_PAGES = 50  # defensive cap: 5000 jobs / scrape
 _DROP_PARAMS = {"limit", "offset", "page", "per_page"}
 
@@ -43,12 +48,19 @@ def _base_params(search: Search) -> dict:
     return params
 
 
+def _job_url(raw: dict) -> str:
+    """The employer's own link; freehire leaves it empty for most boards, then its own page of the posting."""
+    url = raw.get("url") or ""
+    slug = raw.get("public_slug") or ""
+    return url or (JOB_PAGE_URL + slug if slug else "")
+
+
 def _parse_job(raw: dict) -> dict:
     enr = raw.get("enrichment") or {}
     return {
         "title": raw.get("title") or "",
         "company": raw.get("company") or "",
-        "url": raw.get("url") or "",  # employer's own ATS apply link
+        "url": _job_url(raw),
         "location": raw.get("location") or "",
         "description": _strip_html(raw.get("description") or ""),
         "posted": raw.get("posted_at"),
@@ -80,7 +92,7 @@ async def _fetch_all(search: Search, wanted: int | None = None) -> list[dict]:
     wanted = wanted or search.results_wanted or 100
     out: list[dict] = []
     offset = 0
-    async with httpx.AsyncClient(timeout=30, headers={"User-Agent": "JobNavigator/1.0 (+freehire source)"}) as client:
+    async with httpx.AsyncClient(timeout=30, headers=_HEADERS) as client:
         for _ in range(_MAX_PAGES):
             if len(out) >= wanted:
                 break
@@ -117,6 +129,28 @@ async def _collect(search: Search, raw_list: list | None = None) -> list[dict]:
     return unique
 
 
+async def _load_full_texts(jobs: list[dict]) -> None:
+    """Replace the search excerpt with the job's full description, in place. A job whose
+    page fails or has no longer text keeps its excerpt: a scrape never fails for this."""
+    gate = asyncio.Semaphore(_DETAIL_CONCURRENCY)
+
+    async def load(client, j):
+        try:
+            async with gate:
+                resp = await client.get(JOB_API_URL + j["public_slug"])
+            resp.raise_for_status()
+            text = _strip_html((resp.json().get("data") or {}).get("description") or "")
+            if len(text) > len(j.get("description") or ""):
+                j["description"] = text
+        except Exception as e:
+            logger.warning(f"freehire full text failed for '{j['title']}', excerpt kept: {type(e).__name__}")
+
+    jobs = [j for j in jobs if j.get("public_slug")]
+    if jobs:
+        async with httpx.AsyncClient(timeout=20, headers=_HEADERS) as client:
+            await asyncio.gather(*(load(client, j) for j in jobs))
+
+
 async def run(search: Search, shared=None) -> dict:
     """Full scrape entry point. Fetch → filter → save to DB. `shared` (MT-8 SharedFetch):
     one API fetch at the largest results_wanted among subscribers, cut to this search's own."""
@@ -136,13 +170,15 @@ async def run(search: Search, shared=None) -> dict:
             global_exclude_set, search_exclude_set = build_search_exclude_sets(db, search)
             existing_ids = get_existing_external_ids(db)
 
-            # The loop below writes rows; H-1B lookups for the new jobs happen before it (S2-01).
-            await prefetch_h1b([
-                j.get("company") for j in unique
+            # The loop below writes rows; H-1B lookups and full texts for the new jobs happen before it (S2-01).
+            fresh = [
+                j for j in unique
                 if j["url"] and title_kept(j["title"], include_kw, exclude_kw)[0]
                 and (j.get("company") or "").lower() not in global_exclude_set | search_exclude_set
                 and make_external_id(j["company"], j["title"], j["url"]) not in existing_ids
-            ])
+            ]
+            await prefetch_h1b([j.get("company") for j in fresh])
+            await _load_full_texts(fresh)
 
             kept = 0
             for j in unique:
