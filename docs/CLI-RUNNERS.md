@@ -125,6 +125,12 @@ owner can choose Retry container setup immediately. Controller failures show
 Waiting. Check `docker compose logs --tail=100 runner-manager` and runner logs.
 A ready runner without a login returns login instructions on use.
 
+"Docker operation failed (HTTP 404)" usually means that a stopped runner still
+points to the network that `docker compose down` deleted. After a failure, Retry
+container setup removes the stopped container and creates a new one. Running
+containers are left alone; images and logins are kept. "Docker does not answer"
+means the Docker engine itself hangs: restart Docker on the host first.
+
 For manual management set `JN_RUNNER_MANAGEMENT=0`, run `docker compose up -d`
 to apply it to both the backend and manager, enable
 any subset of `COMPOSE_PROFILES=codex,claude,antigravity` (or `llm` for all), then

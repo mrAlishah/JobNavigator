@@ -33,6 +33,27 @@ configuration. Existing provider/model and credential resolution stays in the
 backend. Preparing/unavailable services produce readable non-retryable errors so
 scoring can use its fallback.
 
+## Retry rebuilds a broken container (fork, 2027-01-01)
+
+Problem: after `docker compose down` a stopped runner container still references
+the deleted network. Each start fails with "Docker operation failed (HTTP 404)",
+and Retry container setup only started the same container again.
+
+- A retry by the owner after a failure lets the next lifecycle step remove a
+  container that is `created`, `exited` or `dead` (no force, volumes kept) and
+  create a new one. The request is used up by one attempt.
+- Left alone: running, restarting or paused containers, a runner with an active
+  call, a healthy sleeping runner and containers of another project. The
+  automatic retries never remove a container.
+- An engine that does not answer has its own message, because no retry helps then.
+- No new endpoint and no frontend change: only `runner_manager/controller.py`.
+
+Validation: `test_runner_retry_rebuild.py` with a fake Docker, and on 2027-01-01 a
+real run on the alish instance. With the runner stopped during `down`, two
+automatic attempts after `up` gave HTTP 404; one retry replaced the container,
+which was healthy within seconds and still logged in. A runner that is running
+during `down` keeps its network, so that case does not fail.
+
 ## Implementation steps
 
 - [x] Required-provider resolver and account-policy tests.

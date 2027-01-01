@@ -54,6 +54,7 @@ Preserve in a merge: the legacy-id compatibility (`backend/resume_template_alias
 - **Repository:** `.gitignore` also ignores `.DS_Store` and `tmp/`.
 
 ### Fixed
+- **Retry container setup repairs a broken runner:** after `docker compose down` a stopped runner kept giving "Docker operation failed (HTTP 404)", because Retry started the same container, which points to the deleted network. After a failure it now removes the stopped container and creates a new one; running ones are left alone, logins and images are kept. When Docker itself hangs, the message says so. The change is in `runner_manager/controller.py`, so the runner-manager image must be rebuilt.
 - **freehire postings without an employer link are kept:** freehire sends an empty link for most boards (only Adzuna postings carry one), and those jobs were counted but silently never stored. They now link to the posting's own page on freehire.me.
 - **freehire jobs are stored with their full text:** freehire's search answers with only the first ~1000 characters, so language and other requirements further down never reached scoring and tailoring. The full text of each new job is now read from its own page (three at a time); if that fails, the excerpt is kept. Jobs stored before this keep their short text.
 - **Both instances stay signed in under one host name:** browsers share cookies between ports, so signing in to Elsa ended the session of Alish on the same name. `JN_COOKIE_SUFFIX` gives an install its own cookie names; Elsa uses it and asks for the key once more at most.

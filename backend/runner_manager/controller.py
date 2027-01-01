@@ -99,6 +99,7 @@ class State:
     unknown_since: float = 0
     last_used: float = 0       # monotonic time of the last call (or of becoming ready)
     sleeping: bool = False     # stopped for being idle; the next call starts it
+    rebuild: bool = False      # the owner asked for a retry after a failure; the next step uses it up
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     task: object = None
 
@@ -137,13 +138,16 @@ class Controller:
             state = self.states[provider]
             if state.desired:
                 state.retry_after = 0
+                # Starting the same container again cannot help when it is broken itself: after
+                # `compose down` it still points to the deleted network (HTTP 404 on each start).
+                state.rebuild = state.failures > 0
         self.schedule()
 
     def schedule(self):
         if not self.initialized:
             return
         for provider, state in self.states.items():
-            if (state.task is None or state.task.done()) and time.monotonic() >= state.retry_after:
+            if (state.task is None or state.task.done()) and (state.rebuild or time.monotonic() >= state.retry_after):
                 state.task = asyncio.create_task(self.step(provider))
 
     async def loop(self):
@@ -214,10 +218,17 @@ class Controller:
     async def step(self, provider):
         state = self.states[provider]
         async with state.lock:
+            rebuild, state.rebuild = state.rebuild, False
             try:
                 container = await self.docker.container(self.catalog.name(provider))
                 if container is not None:
                     self._owned(provider, container)
+                if (rebuild and state.desired and container is not None and not state.active
+                        and container["State"]["Status"] in ("created", "exited", "dead")):
+                    # Volumes (the logins) are kept. No `force`: Docker refuses a running container.
+                    await self.docker.request("DELETE", f"/containers/{container['Id']}", params={"v": "false"})
+                    logger.info("Runner %s: stopped container removed, creating a new one", provider)
+                    container = None
                 if not state.desired:
                     if container is None:
                         state.phase, state.message = "absent", "Not selected in any account"
@@ -269,7 +280,12 @@ class Controller:
                 raise
             except Exception as exc:
                 state.phase = "error"
-                state.message = str(exc) if isinstance(exc, DockerError) else "Runner management failed; check Docker and the controller logs"
+                if isinstance(exc, DockerError):
+                    state.message = str(exc)
+                elif isinstance(exc, httpx.TransportError):   # only Docker calls get here, see status()
+                    state.message = "Docker does not answer; restart Docker on the host, then try again"
+                else:
+                    state.message = "Runner management failed; check Docker and the controller logs"
                 logger.warning("Runner %s management failed (%s): %s", provider, type(exc).__name__, state.message)
                 state.failures += 1
                 state.retry_after = time.monotonic() + min(30 * 2 ** min(state.failures - 1, 3), 240)
