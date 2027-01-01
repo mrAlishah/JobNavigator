@@ -53,6 +53,13 @@ Named volumes keep the database and the CLI logins when containers are recreated
 `down -v` deletes both. Take a backup first (Settings › System) before an upgrade.
 
 Runners for Codex, Claude Code and Antigravity start on their own, see [CLI-RUNNERS.md](CLI-RUNNERS.md).
+`--build` does not build their images. After a change to `Dockerfile.runner` (a newer Codex or Claude Code), build
+them, then remove the old runner containers (`docker rm -f jobnavigator-alish-codex-runner-1`); the manager creates
+new ones from the new image and the logins stay:
+
+```powershell
+docker compose -p jobnavigator-alish -f docker-compose.yml -f docker-compose.alish.yml build codex-runner claude-runner
+```
 
 ## Running commit in a Git worktree
 

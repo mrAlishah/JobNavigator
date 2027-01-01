@@ -8,14 +8,20 @@ logger = logging.getLogger("jobnavigator.llm_cost")
 
 # ── Anthropic (cache read = 10% input, 5m cache write = 125% input) ──────────
 _CLAUDE_FABLE_5 = {"input_per_mtok": 10.0, "output_per_mtok": 50.0, "cache_read_per_mtok": 1.00, "cache_write_per_mtok": 12.50}
+_CLAUDE_FABLE_52 = {  # Fable 5.2 — $8/$40, cache reads $0.20
+    "input_per_mtok": 8.0, "output_per_mtok": 40.0, "cache_read_per_mtok": 0.20, "cache_write_per_mtok": 10.00,
+}
 _CLAUDE_FABLE_51 = {  # Fable 5.1 — Fable 5's card, but cache reads are $0.25
     "input_per_mtok": 10.0, "output_per_mtok": 50.0, "cache_read_per_mtok": 0.25, "cache_write_per_mtok": 12.50,
 }
-_CLAUDE_OPUS_55 = {  # Opus 5.5 — $4/$20
+_CLAUDE_OPUS_55 = {  # Opus 5.6 / 5.5 — $4/$20
     "input_per_mtok": 4.0, "output_per_mtok": 20.0, "cache_read_per_mtok": 0.20, "cache_write_per_mtok": 5.00,
 }
 _CLAUDE_OPUS = {  # Opus 5 / 4.8 / 4.7 / 4.6 / 4.5 share the $5/$25 card
     "input_per_mtok": 5.0, "output_per_mtok": 25.0, "cache_read_per_mtok": 0.50, "cache_write_per_mtok": 6.25,
+}
+_CLAUDE_SONNET_55 = {  # Sonnet 5.6 / 5.5 — Sonnet 5's card, but cache reads are $0.10
+    "input_per_mtok": 2.0, "output_per_mtok": 10.0, "cache_read_per_mtok": 0.10, "cache_write_per_mtok": 2.50,
 }
 _CLAUDE_SONNET_5 = {  # Sonnet 5 — $2/$10 is now the standard price
     "input_per_mtok": 2.0, "output_per_mtok": 10.0, "cache_read_per_mtok": 0.20, "cache_write_per_mtok": 2.50,
@@ -23,6 +29,8 @@ _CLAUDE_SONNET_5 = {  # Sonnet 5 — $2/$10 is now the standard price
 _CLAUDE_SONNET_46 = {  # Sonnet 4.6 / 4.5 — $3/$15
     "input_per_mtok": 3.0, "output_per_mtok": 15.0, "cache_read_per_mtok": 0.30, "cache_write_per_mtok": 3.75,
 }
+# Haiku 5.5: the card for prompts up to 100K tokens (5x above that; no prompt here is that long).
+_CLAUDE_HAIKU_55 = {"input_per_mtok": 0.10, "output_per_mtok": 0.50, "cache_read_per_mtok": 0.01, "cache_write_per_mtok": 0.125}
 _CLAUDE_HAIKU = {"input_per_mtok": 1.0, "output_per_mtok": 5.0, "cache_read_per_mtok": 0.10, "cache_write_per_mtok": 1.25}
 
 
@@ -36,25 +44,35 @@ def _oa(inp: float, out: float, cache_read: Optional[float] = None) -> dict:
 # Per million tokens, USD.
 PRICING: dict[str, dict[str, dict]] = {
     "claude_api": {
+        "claude-fable-5-2": _CLAUDE_FABLE_52,
         "claude-fable-5-1": _CLAUDE_FABLE_51,
         "claude-fable-5": _CLAUDE_FABLE_5,
+        "claude-opus-5-6": _CLAUDE_OPUS_55,
         "claude-opus-5-5": _CLAUDE_OPUS_55,
         "claude-opus-5": _CLAUDE_OPUS,
         "claude-opus-4-8": _CLAUDE_OPUS,
         "claude-opus-4-7": _CLAUDE_OPUS,
         "claude-opus-4-6": _CLAUDE_OPUS,
         "claude-opus-4-5": _CLAUDE_OPUS,
+        "claude-sonnet-5-6": _CLAUDE_SONNET_55,
+        "claude-sonnet-5-5": _CLAUDE_SONNET_55,
         "claude-sonnet-5": _CLAUDE_SONNET_5,
         "claude-sonnet-4-6": _CLAUDE_SONNET_46,
         "claude-sonnet-4-5": _CLAUDE_SONNET_46,
+        "claude-haiku-5-5": _CLAUDE_HAIKU_55,
         "claude-haiku-4-5": _CLAUDE_HAIKU,
         "claude-haiku-4-5-20251001": _CLAUDE_HAIKU,  # legacy dated id
     },
     "openai": {
+        "gpt-6.3-astra": _oa(8.0, 40.0, 0.40),
+        "gpt-6.2-astra": _oa(8.0, 40.0, 0.40),
+        "gpt-6.2-sol": _oa(2.0, 10.0, 0.10),
+        "gpt-6.1-sol": _oa(2.0, 10.0, 0.10),
+        "gpt-6.1-terra": _oa(1.0, 5.0, 0.05),
         "gpt-6-astra": _oa(10.0, 50.0, 1.00),
         "gpt-6-sol": _oa(2.0, 10.0, 0.20),
         "gpt-6-luna": _oa(0.10, 0.50, 0.01),
-        "gpt-5.6-sol": _oa(2.0, 10.0, 0.20),
+        "gpt-5.6-sol": _oa(5.0, 30.0, 0.50),
         "gpt-5.6-terra": _oa(2.0, 12.0, 0.20),
         "gpt-5.6-luna": _oa(0.20, 1.20, 0.02),
         "gpt-5.5": _oa(5.0, 30.0, 0.50),

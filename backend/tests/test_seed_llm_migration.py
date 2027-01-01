@@ -125,7 +125,7 @@ def test_go_minimax_and_qwen_reach_an_existing_list_without_overwriting_it(db):
     key = lambda m: f'{m["provider"]}|{m["model"]}'
     assert new <= {key(m) for m in _default_list()}
     earlier = [m for m in _default_list() if key(m) not in new]
-    removed = {"provider": "opencode_go", "model": "hy3"}
+    removed = {"provider": "opencode_go", "model": "hy4"}
     custom = {"provider": "opencode_go", "model": "my-own-go-model"}
     saved = [m for m in earlier if m != removed] + [custom]
     db.add(Setting(key="llm_models_list", value=json.dumps(saved)))

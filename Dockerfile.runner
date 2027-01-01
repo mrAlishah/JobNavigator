@@ -16,13 +16,13 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && rm -rf /var/lib/apt/lists/*
 
 FROM node-base AS codex-runner
-RUN npm install -g @openai/codex@0.156.1 && npm cache clean --force
+RUN npm install -g @openai/codex@0.180.0 && npm cache clean --force
 ENV JN_RUNNER_PROVIDER=codex_cli
 COPY backend/__init__.py /app/backend/__init__.py
 COPY backend/cli_runner/ /app/backend/cli_runner/
 
 FROM node-base AS claude-runner
-RUN npm install -g @anthropic-ai/claude-code@2.1.281 && npm cache clean --force
+RUN npm install -g @anthropic-ai/claude-code@2.1.358 && npm cache clean --force
 ENV JN_RUNNER_PROVIDER=claude_code
 COPY backend/__init__.py /app/backend/__init__.py
 COPY backend/cli_runner/ /app/backend/cli_runner/

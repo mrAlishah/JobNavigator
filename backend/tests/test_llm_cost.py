@@ -129,3 +129,25 @@ def test_free_providers_set():
     assert "opencode_go" in FREE_PROVIDERS
     assert "ollama" in FREE_PROVIDERS
     assert "lmstudio" in FREE_PROVIDERS
+
+
+@pytest.mark.parametrize("model, card", [
+    ("claude-fable-5-2", (8.0, 40.0, 0.20, 10.0)),
+    ("claude-opus-5-6", (4.0, 20.0, 0.20, 5.0)),
+    ("claude-sonnet-5-6", (2.0, 10.0, 0.10, 2.50)),
+    ("claude-sonnet-5-5", (2.0, 10.0, 0.10, 2.50)),
+    ("claude-haiku-5-5", (0.10, 0.50, 0.01, 0.125)),
+])
+def test_current_claude_prices(model, card):
+    """Anthropic's price page, 2027-01-01: input, output, cache read, 5-minute cache write."""
+    p = get_pricing("claude_api", model)
+    assert (p["input_per_mtok"], p["output_per_mtok"], p["cache_read_per_mtok"], p["cache_write_per_mtok"]) == card
+
+
+def test_every_keyed_default_model_has_a_price():
+    """A Claude API or OpenAI entry in the default list without a price would count as $0."""
+    import json
+    from backend.seed import DEFAULT_SETTINGS
+    missing = [m for m in json.loads(DEFAULT_SETTINGS["llm_models_list"][0])
+               if m["provider"] in PRICING and not get_pricing(m["provider"], m["model"])]
+    assert missing == []
